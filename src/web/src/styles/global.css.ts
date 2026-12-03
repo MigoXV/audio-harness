@@ -104,7 +104,6 @@ globalStyle(".table-header", { minHeight: 38, color: vars.color.textMuted, fontS
 globalStyle(".workflow-row strong, .workflow-row small, .engine-table strong, .engine-table small", { display: "block" });
 globalStyle(".workflow-row strong, .engine-table strong", { fontWeight: vars.weight.item });
 globalStyle(".workflow-row small, .engine-table small", { marginTop: 3, color: vars.color.textMuted, fontSize: 12 });
-globalStyle(".row-arrow", { color: vars.color.accent, fontSize: 18, textAlign: "right" });
 globalStyle(".status-chip", { display: "inline-flex", alignItems: "center", minHeight: 24, padding: "0 8px", borderRadius: vars.radius.pill, color: vars.color.textMuted, background: vars.color.quietSurface, fontSize: 12, fontWeight: vars.weight.item, whiteSpace: "nowrap" });
 globalStyle(".status-published_healthy, .engine-healthy", { color: vars.color.text, background: vars.color.quietSurface });
 globalStyle(".status-published_degraded, .engine-unhealthy", { color: vars.color.text, background: vars.color.quietSurface });
@@ -478,6 +477,8 @@ globalStyle(".audio-node-catalog[open] > summary i, .audio-template-catalog[open
 globalStyle(".audio-catalog-content p", { margin: "5px 0 9px", fontSize: 12 });
 globalStyle(".audio-catalog-content > button, .agent-list > button", { width: "100%", display: "grid", gap: 3, marginTop: 7, padding: "9px 10px", border: `1px solid ${vars.color.line}`, borderRadius: vars.radius.sm, background: "transparent", color: vars.color.text, textAlign: "left" });
 globalStyle(".audio-catalog-content > button:hover, .agent-list > button:hover, .agent-list > button.active", { borderColor: vars.color.accent, background: vars.color.accentSoft });
+globalStyle(".audio-catalog-content > .workflow-template-option", { gridTemplateColumns: "auto minmax(0, 1fr)", columnGap: 10 });
+globalStyle(".workflow-template-option > .workflow-ui-icon", { gridRow: "1 / span 2", alignSelf: "center" });
 globalStyle(".audio-node-catalog small, .audio-template-catalog small, .agent-list small", { color: vars.color.textMuted, fontSize: 12 });
 globalStyle(".workbench-sidebar-footer", { position: "sticky", bottom: 0, marginTop: "auto", padding: "9px 12px", borderTop: `1px solid ${vars.color.line}`, background: vars.color.surface });
 globalStyle(".builder-save-state", { display: "flex", alignItems: "center", gap: 8 });

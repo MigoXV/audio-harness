@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -8,7 +10,9 @@ import pytest
 import pytest_asyncio
 
 from audio_harness.configs.app import AppConfig
+from audio_harness.database.models import EngineAsset
 from audio_harness.database.session import require_fresh_database, upgrade_database
+from audio_harness.engines.models import EngineApi, EngineKind, EngineProtocol, EngineStatus
 from audio_harness.errors import (
     EngineDeadlineError,
     EngineUnavailableError,
@@ -86,8 +90,8 @@ class ControlPlane:
     client: httpx.AsyncClient
 
 
-@pytest_asyncio.fixture
-async def control_plane(tmp_path: Path):
+@asynccontextmanager
+async def open_control_plane(tmp_path: Path):
     database_url = f"sqlite+aiosqlite:///{tmp_path / 'control.db'}"
     upgrade_database(database_url)
     config = AppConfig.model_validate(
@@ -106,13 +110,20 @@ async def control_plane(tmp_path: Path):
     await host.capacity.apply(capacity)
     await host.audio_workflows.initialize()
     await host.voice_agents.initialize()
-    await host.realtime_routes.initialize()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=host.http_app),
-        base_url="http://test",
-    ) as client:
-        yield ControlPlane(host=host, client=client)
-    await host.stop()
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=host.http_app),
+            base_url="http://test",
+        ) as client:
+            yield ControlPlane(host=host, client=client)
+    finally:
+        await host.stop()
+
+
+@pytest_asyncio.fixture
+async def control_plane(tmp_path: Path):
+    async with open_control_plane(tmp_path) as plane:
+        yield plane
 
 
 def engine_payload(
@@ -142,6 +153,154 @@ def engine_payload(
     if api == "responses":
         payload["api_key"] = "test-key"
     return payload
+
+
+def transfer_entry(slug: str, **overrides) -> dict:
+    entry = engine_payload(slug, kind="asr", api="ux_speech")
+    del entry["status"]
+    return {**entry, **overrides}
+
+
+def transfer_document(*engines: dict) -> dict:
+    return {"format": "audio-harness.engine-catalog", "version": 1, "engines": list(engines)}
+
+
+@pytest.mark.asyncio
+async def test_engine_catalog_exports_every_page_and_round_trips(
+    control_plane: ControlPlane, tmp_path: Path,
+) -> None:
+    client = control_plane.client
+    entries = [transfer_entry(f"asr-{index}") for index in range(501)]
+    entries += [
+        transfer_entry("llm-key-only", kind="llm", api="responses", protocol="https",
+                       target="https://example.test/v1", api_key="private-key-only",
+                       enabled=False, details={"dialect": {"custom": True}}),
+        transfer_entry("llm-with-env", kind="llm", api="responses", protocol="https",
+                       target="https://example.test/v1", api_key="private-key-overrides-env",
+                       credential_env="EXISTING_LLM_KEY"),
+    ]
+    response = await client.post("/api/v1/engines/import", json=transfer_document(*entries))
+    assert response.status_code == 201
+    assert response.json() == {"imported": 503}
+    initial = (await client.get("/api/v1/engines", params={"limit": 2})).json()
+    assert initial["total"] == 503 and len(initial["items"]) == 2
+
+    response = await client.get("/api/v1/engines/export")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == 'attachment; filename="audio-harness-engines.json"'
+    assert "private-key" not in response.text
+    portable = response.json()
+    assert portable["format"] == "audio-harness.engine-catalog" and portable["version"] == 1
+    exported = {entry["slug"]: entry for entry in portable["engines"]}
+    assert len(exported) == 503
+    assert all(not {"api_key", "id", "revision", "status", "next_probe_at"} & entry.keys() for entry in exported.values())
+    assert exported["llm-key-only"]["enabled"] is False
+    assert exported["llm-key-only"]["credential_env"] == "AUDIO_HARNESS_ENGINE_LLM_KEY_ONLY_API_KEY"
+    assert exported["llm-with-env"]["credential_env"] == "EXISTING_LLM_KEY"
+
+    response = await client.get("/api/v1/engines/export", params={"include_api_keys": "true"})
+    assert response.headers["cache-control"] == "no-store"
+    secret_export = response.json()
+    raw = {entry["slug"]: entry for entry in secret_export["engines"]}
+    assert raw["llm-key-only"]["api_key"] == "private-key-only"
+    assert "credential_env" not in raw["llm-key-only"]
+    assert raw["llm-with-env"]["api_key"] == "private-key-overrides-env"
+    assert raw["llm-with-env"]["credential_env"] == "EXISTING_LLM_KEY"
+
+    for directory, document, expected_key in (
+        ("portable", portable, None), ("with-secrets", secret_export, "private-key-only"),
+    ):
+        target = tmp_path / directory
+        target.mkdir()
+        async with open_control_plane(target) as other:
+            response = await other.client.post("/api/v1/engines/import", json=document)
+            assert response.status_code == 201
+            assert response.json() == {"imported": 503}
+            migrated = (await other.client.get("/api/v1/engines", params={"limit": 2})).json()["items"]
+            assert {item["id"] for item in migrated}.isdisjoint(item["id"] for item in initial["items"])
+            llm = (await other.client.get("/api/v1/engines", params={"q": "llm-key-only"})).json()["items"][0]
+            assert llm["api_key"] == expected_key
+            assert llm["status"] == "disabled" and llm["status_observed_at"] is None
+            assert llm["details"] == {"dialect": {"custom": True}}
+
+
+@pytest.mark.asyncio
+async def test_engine_catalog_exports_legacy_disabled_responses(
+    control_plane: ControlPlane, tmp_path: Path,
+) -> None:
+    async with control_plane.host.database.session_factory() as session:
+        session.add(EngineAsset(
+            id="legacy-llm", slug="legacy-llm", name="旧语言模型",
+            kind=EngineKind.LLM, api=EngineApi.RESPONSES, protocol=EngineProtocol.GRPC,
+            target="demo.invalid:50055", enabled=False, status=EngineStatus.DISABLED,
+        ))
+        await session.commit()
+
+    target = tmp_path / "legacy-import"
+    target.mkdir()
+    async with open_control_plane(target) as other:
+        for include_keys in (False, True):
+            response = await control_plane.client.get(
+                "/api/v1/engines/export", params={"include_api_keys": str(include_keys).lower()},
+            )
+            document = response.json()
+            entry, = document["engines"]
+            assert (entry["enabled"], entry["protocol"], entry["target"]) == (False, "https", "https://demo.invalid:50055")
+            assert entry["credential_env"] == "AUDIO_HARNESS_ENGINE_LEGACY_LLM_API_KEY"
+            assert "api_key" not in entry
+            response = await other.client.post("/api/v1/engines/import", json=document)
+            assert response.status_code == (201 if not include_keys else 409)
+
+    source = (await control_plane.client.get("/api/v1/engines/legacy-llm")).json()
+    assert (source["protocol"], source["target"], source["credential_env"]) == ("grpc", "demo.invalid:50055", None)
+
+
+@pytest.mark.asyncio
+async def test_engine_catalog_rejects_the_whole_import_on_duplicate_slug(control_plane: ControlPlane) -> None:
+    client = control_plane.client
+    url = "/api/v1/engines/import"
+    assert (await client.post(url, json=transfer_document(transfer_entry("already-present")))).status_code == 201
+    response = await client.post(url, json=transfer_document(
+        transfer_entry("new-engine"), transfer_entry("in-file"),
+        transfer_entry("already-present"), transfer_entry("in-file"),
+    ))
+    assert response.status_code == 409
+    assert "already-present, in-file" in response.json()["error"]["message"]
+    assert (await client.get("/api/v1/engines")).json()["total"] == 1
+
+    left, right = await asyncio.gather(*(
+        client.post(url, json=transfer_document(transfer_entry("shared"), transfer_entry(slug)))
+        for slug in ("left-only", "right-only")
+    ))
+    assert {left.status_code, right.status_code} == {201, 409}
+    remaining = (await client.get("/api/v1/engines")).json()["items"]
+    expected_unique = "left-only" if left.status_code == 201 else "right-only"
+    assert {item["slug"] for item in remaining} == {"already-present", "shared", expected_unique}
+
+
+@pytest.mark.asyncio
+async def test_engine_catalog_validation_is_atomic_and_omits_input(control_plane: ControlPlane) -> None:
+    client = control_plane.client
+    url = "/api/v1/engines/import"
+    valid = transfer_entry("valid-first")
+    for document, location in (
+        ({**transfer_document(valid), "format": "other"}, ["body", "format"]),
+        ({**transfer_document(valid), "version": 2}, ["body", "version"]),
+        ({**transfer_document(valid), "version": True}, ["body", "version"]),
+        (transfer_document(valid, transfer_entry("bad-timeout", connect_timeout_seconds=0)), ["body", "engines", 1, "connect_timeout_seconds"]),
+        (transfer_document(valid, transfer_entry("bad-api", api="ux_vad")), ["body", "engines", 1, "api"]),
+        (transfer_document(valid, transfer_entry("bad-key", api_key={"sensitive": "untrusted-key-value"})), ["body", "engines", 1, "api_key"]),
+    ):
+        response = await client.post(url, json=document)
+        assert response.status_code == 422
+        errors = response.json()["error"]["details"]
+        assert errors[0]["loc"] == location
+        assert all(set(error) == {"loc", "type", "msg"} for error in errors)
+        assert "untrusted-key-value" not in response.text
+    response = await client.post(url, content="{", headers={"content-type": "application/json"})
+    assert response.status_code == 422
+    assert (await client.get("/api/v1/engines")).json()["total"] == 0
 
 
 @pytest.mark.asyncio
@@ -315,7 +474,7 @@ async def test_diarization_engine_uses_dedicated_kind_and_api(
 
 
 @pytest.mark.asyncio
-async def test_dummy_diarization_engine_uses_local_protocol(
+async def test_dummy_diarization_is_configured_on_the_node(
     control_plane: ControlPlane,
 ) -> None:
     response = await control_plane.client.post(
@@ -328,8 +487,8 @@ async def test_dummy_diarization_engine_uses_local_protocol(
         ),
     )
 
-    assert response.status_code == 201
-    assert response.json()["target"] == "dummy://diarize"
+    assert response.status_code == 409
+    assert "工作流节点" in response.text
 
 
 @pytest.mark.asyncio
@@ -508,6 +667,26 @@ async def test_referenced_engine_cannot_be_disabled(
     assert response.json()["error"]["code"] == "revision_conflict"
     assert "草稿" in response.json()["error"]["message"]
     assert "激活修订" in response.json()["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_engine_deletion_checks_references(control_plane: ControlPlane) -> None:
+    client = control_plane.client
+    await bind_and_publish_audio_workflow(client)
+    engines = (await client.get("/api/v1/engines")).json()["items"]
+    vad = next(item for item in engines if item["slug"] == "vad")
+    response = await client.delete(f"/api/v1/engines/{vad['id']}")
+    assert response.status_code == 409
+    assert "草稿" in response.json()["error"]["message"]
+    assert "激活修订" in response.json()["error"]["message"]
+
+    response = await client.post(
+        "/api/v1/engines", json=engine_payload("unused", kind="asr", api="ux_speech")
+    )
+    assert response.status_code == 201
+    path = f"/api/v1/engines/{response.json()['id']}"
+    assert (await client.delete(path)).status_code == 204
+    assert (await client.get(path)).status_code == 404
 
 
 @pytest.mark.asyncio

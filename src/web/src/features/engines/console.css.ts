@@ -46,9 +46,10 @@ globalStyle(".ec-name strong", { fontSize: 14, lineHeight: "20px" });
 globalStyle(".ec-name small", { fontFamily: vars.font.mono, fontSize: 12, lineHeight: "18px", color: vars.color.textMuted, overflowWrap: "anywhere" });
 globalStyle(".ec-address code", { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: vars.color.textMuted, fontSize: 12 });
 globalStyle(".ec-row-actions", { whiteSpace: "nowrap" });
-globalStyle(".ec-row-actions button", { display: "inline-flex", alignItems: "center", justifyContent: "center", height: 32, minHeight: 32, borderRadius: vars.radius.sm, padding: "0 8px", fontSize: 13, color: vars.color.text, "@media": { [mobile]: { minHeight: 40, height: 40, padding: "8px 12px" } } });
-globalStyle(".ec-row-actions button:hover:not(:disabled)", { background: vars.color.hover });
-globalStyle(".ec-row-actions button + button", { marginLeft: vars.space.x2 });
+globalStyle(".ec-row-action-buttons", { display: "flex", alignItems: "center", gap: vars.space.x2 });
+globalStyle(".ec-row-action-buttons > .text-button", { display: "inline-flex", alignItems: "center", justifyContent: "center", height: 32, minHeight: 32, borderRadius: vars.radius.sm, padding: "0 8px", fontSize: 13, color: vars.color.text, "@media": { [mobile]: { minHeight: 40, height: 40, padding: "8px 12px" } } });
+globalStyle(".ec-row-action-buttons > .text-button:hover:not(:disabled)", { background: vars.color.hover });
+globalStyle(".ec-row-action-buttons > .row-delete-menu-trigger", { marginInlineStart: "auto" });
 globalStyle(".ec-operation-message", { padding: "12px 0", borderBottom: `1px solid ${vars.color.line}`, overflowWrap: "anywhere" });
 globalStyle(".ec-pagination", { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: vars.space.x4, marginTop: vars.space.x4 });
 globalStyle(".ec-drawer", {
@@ -92,6 +93,14 @@ globalStyle(".ec-directory-list code", { overflowWrap: "anywhere" });
 globalStyle(".ec-confirm-overlay", { zIndex: 52 });
 globalStyle(".ec-confirm", { zIndex: 53, maxHeight: "calc(100dvh - 32px)", overflow: "auto", overflowWrap: "anywhere" });
 globalStyle(".ec-confirm .panel-actions", { flexWrap: "wrap" });
+globalStyle(".ec-catalog-transfer form", { display: "grid", gap: vars.space.x2, marginTop: vars.space.x4 });
+globalStyle(".ec-catalog-transfer .panel-actions", { justifyContent: "flex-end", borderTop: 0, padding: "8px 0 0" });
+globalStyle(".ec-catalog-file", { display: "grid", gap: vars.space.x1, fontSize: 13 });
+globalStyle(".ec-catalog-file-picker", { display: "flex", gap: vars.space.x2, alignItems: "center" });
+globalStyle(".ec-catalog-file-picker button", { flexShrink: 0 });
+globalStyle(".ec-catalog-file-picker span", { minWidth: 0, color: vars.color.text });
+globalStyle(".ec-catalog-transfer .switch-control input", { accentColor: vars.color.primaryBg });
+globalStyle(".ec-catalog-key-warning", { borderInlineStart: `2px solid ${vars.color.warning}`, paddingInlineStart: vars.space.x2 });
 const overlayPanel = ":is(.ec-drawer, .confirm-dialog).ec-overlay-panel";
 globalStyle(overlayPanel, {
   background: vars.color.canvas, border: `1px solid color-mix(in srgb, ${vars.color.accentMuted} 25%, transparent)`,
@@ -140,8 +149,21 @@ globalStyle(".ec-status .engine-unhealthy, .ec-status .engine-unavailable", { co
 globalStyle(".ec-table-footer", { display: "flex", justifyContent: "space-between", color: vars.color.textMuted, fontSize: 12, padding: "12px 8px 0", flexShrink: 0 });
 globalStyle(".workspace-page.ec-console.ec-list", { "@media": { [mobile]: { width: "calc(100% - 32px)", height: "calc(100dvh - 56px)", paddingTop: 24 } } });
 globalStyle(".ec-list .page-heading h1", { "@media": { [mobile]: { margin: 0, fontSize: 28, lineHeight: "35px", fontWeight: 700 } } });
-globalStyle(".ec-list .ec-page-actions", { "@media": { [mobile]: { display: "grid", gridTemplateColumns: "minmax(0, 90fr) minmax(0, 160fr) minmax(0, 90fr)", width: "100%" } } });
-globalStyle(".ec-list .ec-page-actions button", { "@media": { [mobile]: { paddingInline: 6, lineHeight: 1.3, whiteSpace: "normal" } } });
+globalStyle(".ec-console.ec-list .page-heading", { flexDirection: "row", alignItems: "center", gap: vars.space.x2 });
+globalStyle(".ec-list .ec-page-actions", { flexWrap: "nowrap", flexShrink: 0 });
+globalStyle(".ec-actions-menu", { position: "relative" });
+globalStyle(".ec-list button.ec-actions-trigger", { width: 40, padding: 0, border: 0, fontSize: 22, lineHeight: 1 });
+globalStyle('.ec-actions-trigger[aria-expanded="true"]', { background: vars.color.hover });
+globalStyle(".ec-actions-options", {
+  position: "absolute", insetInlineEnd: 0, top: `calc(100% + ${vars.space.x1})`, zIndex: 4, width: "max-content", minWidth: 168,
+  display: "grid", gap: 2, padding: 4, border: `1px solid ${vars.color.lineStrong}`, borderRadius: vars.radius.md, background: vars.color.surface,
+});
+globalStyle(".ec-actions-options button", {
+  minHeight: 36, textAlign: "start", whiteSpace: "nowrap", color: vars.color.text, background: "transparent", border: 0,
+  padding: "0 12px", borderRadius: vars.radius.sm, cursor: "pointer",
+});
+globalStyle(".ec-actions-options button:hover:not(:disabled), .ec-actions-options button:focus-visible", { background: vars.color.hover });
+globalStyle(".ec-actions-options button:focus-visible", { outlineOffset: -2 });
 globalStyle(".ec-list .ec-filters", { "@media": { [mobile]: { marginBottom: vars.space.x2 } } });
 globalStyle(".ec-list .ec-table", { "@media": { [mobile]: { borderTop: `1px solid ${vars.color.lineStrong}` } } });
 globalStyle(".ec-list .ec-name .ec-kind-icon", { "@media": { [mobile]: { display: "none" } } });

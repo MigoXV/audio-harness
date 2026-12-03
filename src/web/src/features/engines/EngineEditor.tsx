@@ -33,8 +33,8 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
   const vad = vadOf(form.details);
   const registering = !engine;
   const optionalSlug = registering && (!form.name.trim() || Boolean(normalizeSlug(form.name)));
-  const addressLabel = form.protocol === "dummy" ? "内置地址" : form.kind === "llm" ? "API Base URL" : "gRPC 地址";
-  const addressHint = form.protocol === "dummy" ? null : form.kind === "llm" ? "填写服务基础 URL，包含协议与版本路径。" : "填写服务实际监听的主机与端口。";
+  const addressLabel = form.kind === "llm" ? "API Base URL" : "gRPC 地址";
+  const addressHint = form.kind === "llm" ? "填写服务基础 URL，包含协议与版本路径。" : "填写服务实际监听的主机与端口。";
   const interfaceLabel = `${form.protocol === "grpc" ? "gRPC" : form.protocol.toUpperCase()} · ${form.api === "responses" ? "Responses" : form.api}`;
   const set = <K extends keyof EngineForm>(key: K, value: EngineForm[K]) => {
     setForm(current => ({ ...current, [key]: value }));
@@ -73,7 +73,7 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
   const attrs = (key: string) => ({ id: `${prefix}-${key}`, "aria-invalid": Boolean(errors[key]), "aria-describedby": errors[key] ? `${prefix}-${key}-error` : undefined });
   const changeKind = (kind: EngineKind) => {
     const meta = kindMeta[kind];
-    setForm(current => ({ ...current, kind, api: meta.api, protocol: meta.protocol, target: current.protocol === "dummy" ? "" : current.target,
+    setForm(current => ({ ...current, kind, api: meta.api, protocol: meta.protocol,
       api_key: kind === "llm" ? current.api_key : null, credential_env: kind === "llm" ? current.credential_env : null,
       request_timeout_seconds: kind === "llm" ? current.request_timeout_seconds || "180" : "" }));
     setErrors({}); setFailure(null);
@@ -93,16 +93,12 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
             {failure && <div className="alert alert-error" role="alert">{failure}</div>}
             <div className="ec-editor-columns">
               <fieldset disabled={saving || blocked} className="ec-fieldset"><legend>连接配置</legend><div className="ec-form-grid ec-connection-grid"><label htmlFor={`${prefix}-kind`}>{registering ? "处理能力" : "能力类型"}<select id={`${prefix}-kind`} disabled={Boolean(engine)} value={form.kind} onChange={event => changeKind(event.target.value as EngineKind)}>{kinds.map(kind => <option key={kind} value={kind}>{kindMeta[kind].label}</option>)}</select></label>
-                {form.kind === "diarization" ? <label htmlFor={`${prefix}-implementation`}>{registering ? "接入接口" : "实现"}<select id={`${prefix}-implementation`} value={form.api === "dummy_diarize" ? "dummy" : form.api === "ux_speaker_diarization_duplex" ? "duplex" : "grpc"} onChange={event => {
-                  const dummy = event.target.value === "dummy";
-                  setForm(current => ({ ...current, api: dummy ? "dummy_diarize" : event.target.value === "duplex" ? "ux_speaker_diarization_duplex" : "ux_speaker_diarization", protocol: dummy ? "dummy" : "grpc", target: dummy ? "dummy://diarize" : "" }));
-                }}><option value="grpc">外部 gRPC 引擎</option><option value="duplex">Sortformer 双向流（Nemotron-3）</option><option value="dummy">内置单说话人</option></select></label> : form.kind === "embedding" ? <label htmlFor={`${prefix}-implementation`}>{registering ? "接入接口" : "实现"}<select id={`${prefix}-implementation`} value={form.api === "dummy_clustering" ? "dummy" : "grpc"} onChange={event => {
-                  const dummy = event.target.value === "dummy";
-                  setForm(current => ({ ...current, api: dummy ? "dummy_clustering" : "engine_feature", protocol: dummy ? "dummy" : "grpc", target: dummy ? "dummy://clustering" : "" }));
-                }}><option value="grpc">外部 gRPC 引擎</option><option value="dummy">内置单说话人聚类</option></select>{!registering && <small>内置实现仅用于说话人聚类，所有片段归为说话人 0。</small>}</label> : registering ? (
+                {form.kind === "diarization" ? <label htmlFor={`${prefix}-implementation`}>{registering ? "接入接口" : "实现"}<select id={`${prefix}-implementation`} value={form.api === "ux_speaker_diarization_duplex" ? "duplex" : "grpc"} onChange={event => {
+                  set("api", event.target.value === "duplex" ? "ux_speaker_diarization_duplex" : "ux_speaker_diarization");
+                }}><option value="grpc">外部 gRPC 引擎</option><option value="duplex">Sortformer 双向流（Nemotron-3）</option></select></label> : registering ? (
                   <label htmlFor={`${prefix}-interface`}>接入接口<input id={`${prefix}-interface`} readOnly value={interfaceLabel} /></label>
                 ) : <p className="ec-full muted">接口：<code>{interfaceLabel}</code></p>}
-                <label className="ec-full" htmlFor={`${prefix}-target`}>{registering && form.protocol !== "dummy" ? "服务地址" : addressLabel}<input {...attrs("target")} maxLength={500} readOnly={form.protocol === "dummy"} value={form.target} onChange={event => set("target", event.target.value)} placeholder={form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"} />{fieldError("target")}{registering && addressHint && <small>{addressHint}</small>}{registering && form.api === "dummy_clustering" && <small>内置实现仅用于说话人聚类，所有片段归为说话人 0。</small>}</label>
+                <label className="ec-full" htmlFor={`${prefix}-target`}>{registering ? "服务地址" : addressLabel}<input {...attrs("target")} maxLength={500} value={form.target} onChange={event => set("target", event.target.value)} placeholder={form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"} />{fieldError("target")}{registering && <small>{addressHint}</small>}</label>
                 {form.kind === "llm" && <>
                   <label className="ec-full" htmlFor={`${prefix}-api_key`}>{registering ? "API Key" : "模型 API Key"}<input {...attrs("api_key")} type="password" value={form.api_key ?? ""} autoComplete="off" maxLength={8192} onChange={event => set("api_key", event.target.value || null)} />{fieldError("api_key")}<small>{registering ? "也可在高级参数中指定凭据环境变量。" : "沿用当前服务的明文存储方式。"}</small></label>
                   {!registering && credentialEnvironment}

@@ -14,7 +14,9 @@ from audio_harness.inferencers.types import Inferencer
 from audio_harness.inferencers.asr.base import AsrInferencer
 from audio_harness.inferencers.vad.base import VadInferencer
 from audio_harness.inferencers.embedding.base import EngineFeatureInferencer
+from audio_harness.inferencers.embedding.dummy import DummyClusteringInferencer
 from audio_harness.inferencers.diarization.base import DiarizationInferencer
+from audio_harness.inferencers.diarization.dummy import DummyDiarizationInferencer
 from audio_harness.inferencers.diarization.streaming_base import StreamingDiarizationInferencer
 from audio_harness.inferencers.denoise.base import DenoiseInferencer
 from audio_harness.media.agc import RealtimeAutomaticGainControl
@@ -356,7 +358,6 @@ class AudioWorkflowRuntime:
             raise ValueError(
                 f"节点 Inferencer 绑定不完整: missing={missing}, extra={extra}"
             )
-        self._inferencers = dict(inferencers)
         self._vad_inferencers: dict[str, VadInferencer] = {}
         self._asr_inferencers: dict[str, AsrInferencer] = {}
         self._engine_feature_inferencers: dict[
@@ -367,9 +368,15 @@ class AudioWorkflowRuntime:
         self._diarization_inferencers: dict[str, DiarizationInferencer] = {}
         self._denoise_inferencers: dict[str, DenoiseInferencer] = {}
         for node_id, node in plan.nodes.items():
-            if node.engine_snapshot is None:
+            definition = node.definition
+            if isinstance(definition, SpeakerDiarizationNode) and definition.execution == "dummy":
+                inferencer: Inferencer = DummyDiarizationInferencer()
+            elif isinstance(definition, SpeakerClusteringNode) and definition.execution == "dummy":
+                inferencer = DummyClusteringInferencer()
+            elif node.engine_snapshot is not None:
+                inferencer = inferencers[node_id]
+            else:
                 continue
-            inferencer = self._inferencers[node_id]
             if node.spec.kind == "streaming_denoise":
                 if not isinstance(inferencer, DenoiseInferencer):
                     raise TypeError(
@@ -1087,10 +1094,21 @@ class AudioWorkflowRuntime:
         request: AudioInferenceRequest, router: _EdgeRouter,
     ) -> None:
         definition = cast(StreamingSpeakerDiarizationNode, node.definition)
+        primary_asr = next((
+            output.source.node_id for output in self._plan.definition.outputs
+            if output.name == "primary_transcript" and output.source.port == "transcripts"
+        ), None)
+        segments_output = NodeOutputRef(node_id=node_id, port="segments")
         session = StreamingDiarizationSession(
             definition.config, request.recognition.sample_rate,
             self._streaming_diarization_inferencers[node_id],
             queue_capacity=self._runtime_config.result_queue_capacity,
+            group_transcript_by_physical_segment=any(
+                edge.source == segments_output
+                and edge.target.node_id == primary_asr
+                and edge.target.port == "segments"
+                for edge in self._plan.edges
+            ),
         )
 
         async def audio():

@@ -99,10 +99,6 @@ globalStyle(`${workspace} .workflow-canvas-footer`, { margin: "0 24px", padding:
 globalStyle(`${workspace} .workflow-canvas-footer .workflow-type-legend`, { position: "static", margin: 0, gap: "12px 28px" });
 globalStyle(`${workspace} .workflow-canvas-footer .workflow-type-legend .workflow-port-marker`, { display: "none" });
 globalStyle(`${workspace} .workflow-canvas-footer p`, { margin: "20px 0 0", fontSize: 12 });
-globalStyle(".workflow-test-console-link", { display: "flex", alignItems: "center", gap: 12, flexShrink: 0, minHeight: 56, padding: "12px 24px", borderTop: `1px solid ${vars.color.line}`, color: vars.color.text, fontSize: 13, textDecoration: "none" });
-globalStyle(".workflow-test-console-link small", { color: vars.color.textMuted, fontSize: 12 });
-globalStyle(".workflow-test-console-link:hover", { background: vars.color.hover });
-globalStyle(".workflow-test-console-link::after", { content: '"⌃"', marginLeft: "auto", color: vars.color.textMuted });
 globalStyle(`${workspace} .workflow-node-library > header`, { marginBottom: 16 });
 globalStyle(`${workspace} .workflow-node-library .workflow-template-trigger`, { fontSize: 11 });
 
@@ -228,7 +224,7 @@ globalStyle(desktopBuild + " .workflow-toolbar-actions .text-button:hover:not(:d
 globalStyle(desktopBuild + " .workflow-view-controls", { margin: 0, padding: 0, gap: 4, background: "transparent" });
 globalStyle(desktopBuild + " .workflow-view-controls button:hover", { background: vars.color.hover, borderRadius: vars.radius.sm });
 globalStyle(desktopBuild + " .workflow-canvas .workflow-validation-notice, " + desktopBuild + " .workflow-canvas .graph-toast", { right: workAreaRightPadding });
-globalStyle(desktopBuild + " .workflow-canvas-footer, " + desktopBuild + " .workflow-test-console-link", { margin: 0, border: 0, paddingInline: `32px ${workAreaRightPadding}` });
+globalStyle(desktopBuild + " .workflow-canvas-footer", { margin: 0, border: 0, paddingInline: `32px ${workAreaRightPadding}` });
 globalStyle(desktopBuild + " .workflow-canvas-footer", { paddingBlock: 12, minHeight: 36 });
 globalStyle(desktopBuild + " .workflow-canvas-footer .workflow-type-legend", { gap: "8px clamp(12px, 2.5vw, 36px)", color: vars.color.textMuted, fontSize: 11 });
 
@@ -262,4 +258,4 @@ globalStyle(".workflow-node-picker h3", { margin: "0 0 6px", fontSize: 12 });
 globalStyle(".workflow-node-picker .workflow-library-options button", { height: 36, gap: 12, paddingInline: 4, borderRadius: 3, fontSize: 14, color: vars.color.text });
 globalStyle(".workflow-node-picker .workflow-library-options button:focus-visible", { outlineOffset: -2 });
 globalStyle(".workflow-node-picker .workflow-picker-close", { display: "grid", placeItems: "center", width: 36, height: 36, padding: 0, flexShrink: 0, color: vars.color.textMuted });
-globalStyle(".workflow-node-picker .workflow-picker-close:hover, .workflow-node-picker .workflow-template-trigger:hover", { background: vars.color.hover });
+globalStyle(".workflow-node-picker .workflow-picker-close:hover", { background: vars.color.hover });

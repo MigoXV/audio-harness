@@ -173,10 +173,20 @@ class SpeakerDiarizationNodeConfig(StrictModel):
         return self
 
 
-class SpeakerDiarizationNode(StrictModel):
+class SpeakerExecutionNode(StrictModel):
+    engine_id: str | None = None
+    execution: Literal["engine", "dummy"] = "engine"
+
+    @model_validator(mode="after")
+    def validate_execution(self) -> SpeakerExecutionNode:
+        if self.execution == "dummy" and self.engine_id is not None:
+            raise ValueError("内置单说话人执行方式无需绑定 engine_id")
+        return self
+
+
+class SpeakerDiarizationNode(SpeakerExecutionNode):
     id: str = Field(min_length=1, max_length=100, pattern=_IDENTIFIER)
     kind: Literal["speaker_diarization"] = "speaker_diarization"
-    engine_id: str | None = None
     config: SpeakerDiarizationNodeConfig = Field(
         default_factory=SpeakerDiarizationNodeConfig
     )
@@ -260,10 +270,9 @@ class SpeakerClusteringNodeConfig(StrictModel):
     max_vectors: int = Field(default=10000, gt=0, le=1000000)
 
 
-class SpeakerClusteringNode(StrictModel):
+class SpeakerClusteringNode(SpeakerExecutionNode):
     id: str = Field(min_length=1, max_length=100, pattern=_IDENTIFIER)
     kind: Literal["speaker_clustering"] = "speaker_clustering"
-    engine_id: str | None = None
     config: SpeakerClusteringNodeConfig = Field(
         default_factory=SpeakerClusteringNodeConfig
     )

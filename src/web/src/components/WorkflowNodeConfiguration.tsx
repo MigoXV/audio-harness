@@ -2,6 +2,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 import type { AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
+import { DUMMY_SPEAKER_EXECUTION_LABEL, supportsDummySpeakerExecution } from "./workflowNodePresentation";
 
 const physicalVadDefaults = {
   min_segment_seconds: 0.5,
@@ -98,11 +99,11 @@ export function createWorkflowNodeDraft(kind: string): AudioNode | null {
     case "audio_embedding":
       return { ...draft, kind, config: { ...embeddingDefaults } };
     case "speaker_diarization":
-      return { ...draft, kind, config: structuredClone(diarizationDefaults) };
+      return { ...draft, kind, execution: "engine", config: structuredClone(diarizationDefaults) };
     case "streaming_speaker_diarization":
       return { ...draft, kind, config: { ...streamingDefaults } };
     case "speaker_clustering":
-      return { ...draft, kind, config: structuredClone(clusteringDefaults), failure_policy: "fail_open" };
+      return { ...draft, kind, execution: "engine", config: structuredClone(clusteringDefaults), failure_policy: "fail_open" };
     case "vector_search":
       return {
         ...draft, kind, config: {
@@ -116,18 +117,17 @@ export function createWorkflowNodeDraft(kind: string): AudioNode | null {
   }
 }
 
-function matchesEngine(engine: EngineAsset, kind: AudioNode["kind"], spec: AudioNodeType): boolean {
-  const apiMatches = engine.api === spec.required_api
-    || (spec.required_api === "ux_speaker_diarization" && engine.api === "dummy_diarize")
-    || (kind === "speaker_clustering" && spec.required_api === "engine_feature" && engine.api === "dummy_clustering");
+function matchesEngine(engine: EngineAsset, spec: AudioNodeType): boolean {
   const capabilities = engine.details?.capabilities;
-  return engine.enabled && apiMatches && (
+  return engine.enabled && engine.api === spec.required_api && (
     !spec.required_capability || (Array.isArray(capabilities) && capabilities.includes(spec.required_capability))
   );
 }
 
 export function hasConfiguredEngine(node: AudioNode, spec: AudioNodeType | undefined, engines: readonly EngineAsset[]): boolean {
-  return spec?.required_api == null || engines.some((engine) => engine.id === node.engine_id && matchesEngine(engine, node.kind, spec));
+  return spec?.required_api == null
+    || (supportsDummySpeakerExecution(node) && node.execution === "dummy")
+    || engines.some((engine) => engine.id === node.engine_id && matchesEngine(engine, spec));
 }
 
 interface ConfigurationProblem {
@@ -203,10 +203,24 @@ export function WorkflowNodeEngine({
   if (spec.required_api == null) {
     return <p className="workflow-binding-notice">此节点使用内置处理，无需绑定执行引擎。</p>;
   }
-  const compatible = engines.filter((engine) => matchesEngine(engine, node.kind, spec));
+  const implementation = supportsDummySpeakerExecution(node) && <label>
+    <span>执行方式</span>
+    <select name="execution" value={node.execution ?? "engine"} onChange={(event) => {
+      const execution = event.target.value === "dummy" ? "dummy" : "engine";
+      onChange({ ...node, execution, engine_id: null });
+    }}>
+      <option value="engine">外部推理引擎</option>
+      <option value="dummy">{DUMMY_SPEAKER_EXECUTION_LABEL}</option>
+    </select>
+  </label>;
+  if (supportsDummySpeakerExecution(node) && node.execution === "dummy") {
+    return <>{implementation}<p className="workflow-binding-notice">将所有片段归为同一位说话人（ID 0）。</p></>;
+  }
+  const compatible = engines.filter((engine) => matchesEngine(engine, spec));
   const engineId = node.engine_id;
   const unavailable = engineId && !compatible.some((engine) => engine.id === engineId);
   return <>
+    {implementation}
     {unavailable && <p className="workflow-binding-notice">所选引擎不可用</p>}
     {!initializing && !engineId && <p className="workflow-binding-notice">待绑定执行引擎</p>}
     <label>
@@ -488,16 +502,18 @@ export function WorkflowNodeParameters({
       const update = (patch: Partial<NonNullable<typeof node.config>>) => onChange({ ...node, config: { ...config, ...patch } });
       const postprocessing = config.postprocessing && { ...clusteringDefaults.postprocessing, ...config.postprocessing };
       return <>
-        <label><span>嵌入算法</span><input name="embedding_algorithm" value={config.embedding_algorithm}
-          onChange={(event) => update({ embedding_algorithm: event.target.value })} /></label>
-        <NumberSetting name="expected_dimension" label="向量维度" min={1} max={65536} step={1} initializing={initializing}
-          value={config.expected_dimension} onValue={(expected_dimension) => update({ expected_dimension })} />
-        <ToggleSetting label="L2 归一化" checked={config.normalize} onToggle={(normalize) => update({ normalize })} />
+        {node.execution !== "dummy" && <>
+          <label><span>嵌入算法</span><input name="embedding_algorithm" value={config.embedding_algorithm}
+            onChange={(event) => update({ embedding_algorithm: event.target.value })} /></label>
+          <NumberSetting name="expected_dimension" label="向量维度" min={1} max={65536} step={1} initializing={initializing}
+            value={config.expected_dimension} onValue={(expected_dimension) => update({ expected_dimension })} />
+          <ToggleSetting label="L2 归一化" checked={config.normalize} onToggle={(normalize) => update({ normalize })} />
+        </>}
         <NumberSetting name="max_embedding_seconds" label="最大嵌入时长（秒）" min={0} max={600} step={.1} initializing={initializing}
           value={config.max_embedding_seconds} onValue={(max_embedding_seconds) => update({ max_embedding_seconds })} />
         <NumberSetting name="max_vectors" label="最大向量数" min={1} max={1000000} step={1} initializing={initializing}
           value={config.max_vectors} onValue={(max_vectors) => update({ max_vectors })} />
-        <section className="clustering-parameters-settings">
+        {node.execution !== "dummy" && <section className="clustering-parameters-settings">
           <label><span>聚类算法</span><select name="clustering_algorithm" value={config.clustering_algorithm}
             onChange={() => update({ clustering_algorithm: "hdbscan" })}><option value="hdbscan">HDBSCAN</option></select></label>
           <div className="inspector-state configured"><strong>HDBSCAN 参数模板</strong><span>固定字段 · 严格校验</span></div>
@@ -521,7 +537,7 @@ export function WorkflowNodeParameters({
               onValue={(low_similarity_threshold) => update({ postprocessing: { ...postprocessing, low_similarity_threshold } })}
               help="默认 0.50；合并组内任意两人都不得低于该值。" />
           </>}
-        </section>
+        </section>}
         <FailurePolicySetting value={node.failure_policy} onChange={(failure_policy) => onChange({ ...node, failure_policy })} />
       </>;
     }

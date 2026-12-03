@@ -11,12 +11,13 @@ from audio_harness.configs.app import AppConfig
 from audio_harness.database.session import upgrade_database
 from audio_harness.engines.models import EngineApi, EngineKind
 from audio_harness.inferencers.asr.base import AsrInferencer
+from audio_harness.inferencers.vad.base import VadInferencer
 from audio_harness.media.pcm import PcmChunk
 from audio_harness.serving.realtime.session import RealtimeTranscriptionSession
 from audio_harness.serving.host import AudioHarnessHost
 from audio_harness.workflows.compiler import AudioGraphValidationError, compile_audio_graph
 from audio_harness.workflows.models import (
-    AudioEdge, GraphInputRef, NamedOutputBinding, NodeInputRef, NodeOutputRef,
+    AsrNode, AudioEdge, AutomaticGainControlNode, GraphInputRef, NamedOutputBinding, NodeInputRef, NodeOutputRef,
     StreamingSpeakerDiarizationNode,
 )
 from audio_harness.workflows.runtime import AudioInferenceRequest, AudioRuntimeConfig, AudioWorkflowRuntime
@@ -161,3 +162,92 @@ async def test_concurrent_sessions_do_not_share_identity_or_revision():
     first, second = await asyncio.wait_for(asyncio.gather(run(), run()), 5)
     assert first[0].revision == second[0].revision == 1
     assert first[0].assignments[0].segment_id != second[0].assignments[0].segment_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed", [False, True])
+async def test_meeting_duplex_groups_formal_transcripts_by_vad_segment(failed):
+    class MeetingVad(_Vad):
+        async def stream_detect(self, audio_chunks, sample_rate, *, postprocessing=None):
+            self.audio = b"".join([chunk async for chunk in audio_chunks])
+            yield VadInferencer.Update(((0, 32000), (48000, 64000)), 64000)
+
+    class MeetingEngine(FakeEngine):
+        async def stream_diarize(self, audio, sample_rate, *, input_buffer_latency_ms):
+            self.audio = b"".join([chunk async for chunk in audio])
+            assert input_buffer_latency_ms == 320
+            if failed:
+                raise RuntimeError("duplex unavailable")
+            yield self.Update((
+                self.Boundary(1, 1, 0, 16000),
+                self.Boundary(2, 2, 16000, 32000),
+                self.Boundary(3, 1, 48000, 64000),
+            ), 64000)
+
+    document = workflow()
+    main_vad_node = next(node for node in document.nodes if node.id == "vad")
+    document = document.model_copy(update={
+        "nodes": [
+            *document.nodes, AutomaticGainControlNode(id="agc"),
+            main_vad_node.model_copy(update={"id": "preview-vad"}),
+            AsrNode(id="preview-asr", engine_id="asr-engine"),
+        ],
+        "edges": [
+            *(edge for edge in document.edges if edge.id == "diarization-asr"),
+            AudioEdge(id="input-agc", source=GraphInputRef(), target=NodeInputRef(node_id="agc", port="audio")),
+            *(AudioEdge(
+                id=f"agc-{node}", source=NodeOutputRef(node_id="agc", port="audio"),
+                target=NodeInputRef(node_id=node, port="audio"),
+            ) for node in ("vad", "preview-vad", "diarization")),
+            AudioEdge(
+                id="vad-duplex", source=NodeOutputRef(node_id="vad", port="speech_chunks"),
+                target=NodeInputRef(node_id="diarization", port="segments"),
+            ),
+            AudioEdge(
+                id="preview-asr", source=NodeOutputRef(node_id="preview-vad", port="segments"),
+                target=NodeInputRef(node_id="preview-asr", port="segments"),
+            ),
+        ],
+        "outputs": [*document.outputs, NamedOutputBinding(
+            name="interim_transcript", source=NodeOutputRef(node_id="preview-asr", port="transcripts"),
+        )],
+    })
+    engine, vad, preview_vad, asr = MeetingEngine(), MeetingVad(), MeetingVad(), _Asr()
+    runtime = AudioWorkflowRuntime(
+        plan=compile_audio_graph(document, assets=assets()),
+        inferencers={"vad": vad, "preview-vad": preview_vad, "asr": asr,
+                     "preview-asr": _Asr(), "diarization": engine},
+        runtime_config=AudioRuntimeConfig(1, 1), asr_semaphore=asyncio.Semaphore(2),
+    )
+    pcm = bytes((0, 32)) * 32000 + bytes(32000) + bytes((0, 64)) * 16000
+
+    async def run():
+        return [output async for output in runtime.stream(
+            iterate([PcmChunk(pcm[offset:offset + 640], 16000, offset // 2) for offset in range(0, len(pcm), 640)]),
+            AudioInferenceRequest(
+                recognition=AsrInferencer.Options(16000, "zh-CN"), include_diarization=True,
+                include_vad_events=True, include_interim_transcripts=True,
+            ),
+        )]
+
+    outputs = await asyncio.wait_for(run(), 5)
+    expected_ranges = [(0, 32000), (48000, 64000)]
+    assert engine.audio == vad.audio == preview_vad.audio != pcm
+    assert b"".join(asr.calls) == engine.audio[:64000] + engine.audio[96000:]
+    for name in ("primary_transcript", "interim_transcript"):
+        transcripts = [output.payload for output in outputs if output.name == name]
+        assert [(value.start_sample, value.end_sample) for value in transcripts] == expected_ranges
+    for name in ("speech_started", "speech_stopped"):
+        assert len([output for output in outputs if output.name == name]) == 2
+    primary = [output.payload for output in outputs if output.name == "primary_transcript"]
+    speakers = [output.payload for output in outputs if output.name == "speaker_transcript"]
+    cluster = [output.payload for output in outputs if output.name == "diarization_cluster"][-1]
+    assert all(result.is_final for result in primary)
+    if failed:
+        assert [value.transcript for value in primary] == ["ok", "ok"]
+        assert cluster.phase == "failed"
+    else:
+        assert [value.transcript for value in primary] == ["ok ok", "ok"]
+        assert [value.speaker for value in speakers] == [1, 2, 1]
+        assert speakers[0].item_source_id == speakers[1].item_source_id != speakers[2].item_source_id
+        assert [value.segment_id for value in speakers] == [value.segment_id for value in cluster.assignments]

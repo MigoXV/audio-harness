@@ -14,6 +14,20 @@ afterEach(() => {
 });
 
 describe("audio harness API client", () => {
+  it("transfers engine catalog JSON without rewriting numeric configuration values", async () => {
+    const catalog = '{"format":"audio-harness.engine-catalog","version":1,"engines":[{"details":{"large_integer":9007199254740993}}]}';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(catalog, { headers: { "Content-Type": "application/json" } }))
+      .mockResolvedValueOnce(jsonResponse({ imported: 1 }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const exported = await apiClient.exportEngineCatalog(true);
+    expect(await exported.text()).toBe(catalog);
+    await expect(apiClient.importEngineCatalog(catalog)).resolves.toEqual({ imported: 1 });
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/v1/engines/export?include_api_keys=true", expect.objectContaining({ cache: "no-store" }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/v1/engines/import", expect.objectContaining({ method: "POST", body: catalog }));
+  });
+
   it("converts browser network errors into user-facing Chinese", () => {
     expect(errorMessage(new TypeError("Failed to fetch"))).toBe(
       "暂时无法连接管理服务，请稍后重试。",
@@ -98,6 +112,7 @@ describe("audio harness API client", () => {
 
   it("updates workflow settings with the complete revision snapshot", async () => {
     const response = {
+      realtime_finish_timeout_seconds: 120,
       min_chunk_bytes: 640,
       default_language_code: "zh-CN",
       audio_queue_capacity: 32,

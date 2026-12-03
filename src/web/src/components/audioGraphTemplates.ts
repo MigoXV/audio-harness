@@ -1,13 +1,18 @@
 import type { AudioNode, AudioWorkflowDocument, EngineAsset, VectorSpace } from "../api/types";
+import { buildMeetingSystem, buildMeetingSystemDiarization } from "./meetingSystemTemplate";
 
-export type AudioGraphTemplateId =
-  | "physical_asr"
-  | "physical_semantic_asr"
-  | "dual_physical_asr"
-  | "dual_physical_semantic_asr"
-  | "voice_agent"
-  | "meeting_complete"
-  | "meeting_streaming";
+export const audioGraphTemplates = [
+  { id: "physical_asr", name: "物理 VAD + ASR", description: "PCM → 物理 VAD → ASR" },
+  { id: "physical_semantic_asr", name: "物理 + 语义 VAD + ASR", description: "PCM → 物理 VAD → 语义 VAD → ASR" },
+  { id: "dual_physical_asr", name: "物理双路 VAD + ASR", description: "正式转写 + AHA 中间结果预览" },
+  { id: "dual_physical_semantic_asr", name: "双路物理 + 语义 VAD + ASR", description: "正式分支语义判停 + AHA 中间结果预览" },
+  { id: "voice_agent", name: "语音智能体", description: "仅允许声纹白名单中的说话人进入转写和智能体" },
+  { id: "meeting_streaming", name: "流式会议", description: "持续识别说话人，保留语义轮次与分角色转写" },
+  { id: "meeting_complete", name: "会议系统", description: "自动增益、双路物理 VAD、正式与预览转写、说话人分离与全局聚类", defaultSlug: "ai-meeting" },
+  { id: "meeting_system_diarization", name: "会议系统-说话人分离", description: "自动增益、双路物理 VAD、正式与预览转写、双向流式说话人分离", defaultSlug: "ai-meeting-diarize" },
+] as const;
+
+export type AudioGraphTemplateId = (typeof audioGraphTemplates)[number]["id"];
 
 type NodeKind = AudioNode["kind"];
 
@@ -193,100 +198,48 @@ function speakerFilter(document: AudioWorkflowDocument) {
   };
 }
 
-function speakerDiarization(document: AudioWorkflowDocument) {
-  const existing = outputNode(
-    document,
-    "diarization_local",
-    "speaker_diarization",
-  ) ?? existingNode(document, "speaker_diarization", "speaker-diarization");
-  if (existing) return { ...existing, id: "speaker-diarization" };
-  return {
-    id: "speaker-diarization",
-    kind: "speaker_diarization" as const,
-    engine_id: null,
-    config: {
-      min_batch_seconds: 60,
-      max_batch_seconds: 120,
-      min_asr_segment_seconds: 0.5,
-      postprocessing: {
-        processor: "audio_harness.diarization.vad_coverage" as const,
-        version: 1 as const,
-      },
-    },
-  };
-}
-
-function speakerClustering(
-  document: AudioWorkflowDocument,
-  engines: readonly EngineAsset[],
-) {
-  const existing = outputNode(
-    document,
-    "diarization_cluster",
-    "speaker_clustering",
-  ) ?? existingNode(document, "speaker_clustering", "speaker-clustering");
-  if (existing) return { ...existing, id: "speaker-clustering" };
-  const engine = engines.find((item) =>
-    item.enabled
-    && (item.api === "engine_feature" || item.api === "dummy_clustering"),
-  );
-  return {
-    id: "speaker-clustering",
-    kind: "speaker_clustering" as const,
-    engine_id: engine?.id ?? null,
-    config: {
-      embedding_algorithm: "eres2netv2",
-      expected_dimension: 192,
-      normalize: true,
-      max_embedding_seconds: 60,
-      clustering_algorithm: "hdbscan" as const,
-      parameters: {
-        min_cluster_size: 2,
-        min_samples: 2,
-        cluster_selection_epsilon: 0,
-        allow_single_cluster: false,
-      },
-      postprocessing: {
-        processor: "audio_harness.speaker_clustering.complete_link_merge" as const,
-        version: 1 as const,
-        high_similarity_threshold: 0.70,
-        low_similarity_threshold: 0.50,
-      },
-      max_vectors: 10000,
-    },
-    failure_policy: "fail_open" as const,
-  };
-}
-
 export function applyAudioGraphTemplate(
   document: AudioWorkflowDocument,
   template: AudioGraphTemplateId,
   vectorSpaces: readonly VectorSpace[] = [],
   engines: readonly EngineAsset[] = [],
 ): AudioWorkflowDocument {
+  if (template === "meeting_complete") return buildMeetingSystem();
+  if (template === "meeting_system_diarization") return buildMeetingSystemDiarization();
   if (template === "meeting_streaming") {
-    const base = applyAudioGraphTemplate(document, "meeting_complete", vectorSpaces, engines);
+    const base = applyAudioGraphTemplate(document, "dual_physical_semantic_asr");
+    const preferredVectorSpace = vectorSpaces.find((space) => space.template === "voiceprint");
     const existing = existingNode(document, "streaming_speaker_diarization", "streaming-speaker-diarization");
     const node: Extract<AudioNode, { kind: "streaming_speaker_diarization" }> = {
       id: "streaming-speaker-diarization", kind: "streaming_speaker_diarization",
       engine_id: existing?.engine_id ?? engines.find((engine) => engine.enabled && engine.api === "ux_speaker_diarization_duplex")?.id ?? null,
       config: { input_buffer_latency_ms: 320, min_asr_segment_seconds: 0.5, max_pending_audio_seconds: 120, max_segments: 10000, ...existing?.config },
     };
-    const removed = new Set(["speaker-diarization", "speaker-clustering"]);
     return {
       ...base,
-      nodes: [...base.nodes.filter((value) => !removed.has(value.id)), node],
+      nodes: [
+        ...base.nodes, audioEmbedding(document, preferredVectorSpace), vectorSearch(document, preferredVectorSpace),
+        speakerAsr(document, asr(document)), node,
+      ],
       edges: [
-        ...base.edges.filter((edge) => !removed.has(edge.target.node_id) && !(edge.source.kind === "node" && removed.has(edge.source.node_id))),
+        ...base.edges,
+        { id: "semantic-vad-to-audio-embedding", source: { kind: "node", node_id: "semantic-vad", port: "segments" }, target: { node_id: "audio-embedding", port: "segments" } },
+        { id: "audio-embedding-to-vector-search", source: { kind: "node", node_id: "audio-embedding", port: "embeddings" }, target: { node_id: "vector-search", port: "embeddings" } },
         { id: "audio-to-streaming-diarization", source: { kind: "input", name: "audio" }, target: { node_id: node.id, port: "audio" } },
         { id: "speech-chunks-to-streaming-diarization", source: { kind: "node", node_id: "physical-vad", port: "speech_chunks" }, target: { node_id: node.id, port: "segments" } },
         { id: "streaming-diarization-to-asr", source: { kind: "node", node_id: node.id, port: "segments" }, target: { node_id: "speaker-asr", port: "segments" } },
       ],
-      outputs: base.outputs.map((output) => output.name === "diarization_local"
-        ? { ...output, source: { kind: "node", node_id: node.id, port: "local_results" } }
-        : output.name === "diarization_cluster"
-          ? { ...output, source: { kind: "node", node_id: node.id, port: "cluster_results" } } : output),
-      layout: { ...Object.fromEntries(Object.entries(base.layout ?? {}).filter(([id]) => !removed.has(id))), [node.id]: { x: 800, y: 400 } },
+      outputs: [
+        ...base.outputs,
+        { name: "vector_search", source: { kind: "node", node_id: "vector-search", port: "results" } },
+        { name: "diarization_local", source: { kind: "node", node_id: node.id, port: "local_results" } },
+        { name: "speaker_transcript", source: { kind: "node", node_id: "speaker-asr", port: "speaker_transcripts" } },
+        { name: "diarization_cluster", source: { kind: "node", node_id: node.id, port: "cluster_results" } },
+      ],
+      layout: {
+        ...base.layout, "audio-embedding": { x: 800, y: 240 }, "vector-search": { x: 1080, y: 240 },
+        "speaker-asr": { x: 1080, y: 400 }, [node.id]: { x: 800, y: 400 },
+      },
     };
   }
   const physical = physicalVad(document);
@@ -377,16 +330,9 @@ export function applyAudioGraphTemplate(
       },
     };
   }
-  if (template === "dual_physical_semantic_asr" || template === "meeting_complete") {
+  if (template === "dual_physical_semantic_asr") {
     const previewRecognition = interimAsr(document, recognition);
     const previewPhysical = interimPhysicalVad(document, physical);
-    const preferredVectorSpace = vectorSpaces.find((space) => space.template === "voiceprint");
-    const embedding = audioEmbedding(document, preferredVectorSpace);
-    const search = vectorSearch(document, preferredVectorSpace);
-    const diarization = speakerDiarization(document);
-    const speakerRecognition = speakerAsr(document, recognition);
-    const clustering = speakerClustering(document, engines);
-    const completeMeeting = template === "meeting_complete";
     return {
       schema_version: 1,
       nodes: [
@@ -395,23 +341,13 @@ export function applyAudioGraphTemplate(
         recognition,
         previewPhysical,
         previewRecognition,
-        ...(completeMeeting ? [embedding, search, diarization, speakerRecognition, clustering] : []),
       ],
       edges: [
         { id: "audio-to-physical-vad", source: { kind: "input", name: "audio" }, target: { node_id: "physical-vad", port: "audio" } },
         { id: "physical-vad-to-semantic-vad", source: { kind: "node", node_id: "physical-vad", port: "segments" }, target: { node_id: "semantic-vad", port: "segments" } },
         { id: "semantic-vad-to-asr", source: { kind: "node" as const, node_id: "semantic-vad", port: "segments" }, target: { node_id: "asr", port: "segments" } },
-        ...(completeMeeting ? [
-          { id: "semantic-vad-to-speaker-diarization", source: { kind: "node" as const, node_id: "semantic-vad", port: "segments" }, target: { node_id: "speaker-diarization", port: "segments" } },
-          { id: "speaker-diarization-to-speaker-asr", source: { kind: "node" as const, node_id: "speaker-diarization", port: "segments" }, target: { node_id: "speaker-asr", port: "segments" } },
-          { id: "speaker-diarization-to-clustering", source: { kind: "node" as const, node_id: "speaker-diarization", port: "segments" }, target: { node_id: "speaker-clustering", port: "segments" } },
-        ] : []),
         { id: "audio-to-interim-physical-vad", source: { kind: "input", name: "audio" }, target: { node_id: "interim-physical-vad", port: "audio" } },
         { id: "interim-physical-vad-to-asr", source: { kind: "node", node_id: "interim-physical-vad", port: "segments" }, target: { node_id: "interim-asr", port: "segments" } },
-        ...(completeMeeting ? [
-          { id: "semantic-vad-to-audio-embedding", source: { kind: "node" as const, node_id: "semantic-vad", port: "segments" }, target: { node_id: "audio-embedding", port: "segments" } },
-          { id: "audio-embedding-to-vector-search", source: { kind: "node" as const, node_id: "audio-embedding", port: "embeddings" }, target: { node_id: "vector-search", port: "embeddings" } },
-        ] : []),
       ],
       outputs: [
         { name: "primary_transcript", source: { kind: "node", node_id: "asr", port: "transcripts" } },
@@ -419,12 +355,6 @@ export function applyAudioGraphTemplate(
         { name: "speech_started", source: { kind: "node", node_id: "physical-vad", port: "speech_started" } },
         { name: "speech_stopped", source: { kind: "node", node_id: "semantic-vad", port: "speech_stopped" } },
         { name: "turn_progress", source: { kind: "node", node_id: "semantic-vad", port: "turn_progress" } },
-        ...(completeMeeting ? [
-          { name: "vector_search", source: { kind: "node" as const, node_id: "vector-search", port: "results" } },
-          { name: "diarization_local", source: { kind: "node" as const, node_id: "speaker-diarization", port: "local_results" } },
-          { name: "speaker_transcript", source: { kind: "node" as const, node_id: "speaker-asr", port: "speaker_transcripts" } },
-          { name: "diarization_cluster", source: { kind: "node" as const, node_id: "speaker-clustering", port: "results" } },
-        ] : []),
       ],
       layout: {
         "physical-vad": { x: 240, y: 40 },
@@ -432,13 +362,6 @@ export function applyAudioGraphTemplate(
         asr: { x: 800, y: 40 },
         "interim-physical-vad": { x: 240, y: 360 },
         "interim-asr": { x: 520, y: 360 },
-        ...(completeMeeting ? {
-          "audio-embedding": { x: 800, y: 240 },
-          "vector-search": { x: 1080, y: 240 },
-          "speaker-diarization": { x: 800, y: 400 },
-          "speaker-asr": { x: 1080, y: 400 },
-          "speaker-clustering": { x: 1080, y: 560 },
-        } : {}),
       },
     };
   }

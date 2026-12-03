@@ -179,7 +179,7 @@ class AudioWorkflowService:
             stored = await self.repository.activate(
                 workflow_id,
                 expected_revision=expected_revision,
-                document=draft.document,
+                document=plan.definition,
                 compiled_plan=compiled_audio_graph_document(plan),
                 engine_snapshots=plan.engine_snapshots,
             )
@@ -235,9 +235,10 @@ class AudioWorkflowService:
         *,
         expected_revision: int,
     ) -> AudioWorkflowDraft:
-        return await self.repository.restore_as_draft(
+        restored = await self.get_revision(workflow_id, revision)
+        return await self.update_draft(
             workflow_id,
-            revision,
+            document=restored.document,
             expected_revision=expected_revision,
         )
 
@@ -250,11 +251,12 @@ class AudioWorkflowService:
 
     @staticmethod
     def _active_from_stored(stored: StoredAudioWorkflowRevision) -> ActiveAudioWorkflow:
+        plan = restore_audio_graph(stored.document, stored.compiled_plan)
         return ActiveAudioWorkflow(
             id=stored.audio_workflow_id,
             database_revision_id=stored.id,
             revision=stored.revision,
-            document=stored.document,
-            plan=restore_audio_graph(stored.document, stored.compiled_plan),
+            document=plan.definition,
+            plan=plan,
             activated_at=stored.activated_at,
         )

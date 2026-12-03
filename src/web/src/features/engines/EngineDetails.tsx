@@ -18,7 +18,7 @@ interface Props {
   onUpdated: (item: EngineAsset) => void;
   onEdit: (item: EngineAsset) => void;
   onProbe: (item: EngineAsset) => void;
-  onLifecycle: (item: EngineAsset, action: "enable" | "disable" | "delete") => void;
+  onLifecycle: (item: EngineAsset, action: "enable" | "disable") => void;
   onClose: () => void;
 }
 export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis", busy, probing, probeIssue, message, onUpdated, onEdit, onProbe, onLifecycle, onClose }: Props) {
@@ -77,7 +77,7 @@ export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis"
             {item.status_basis && <p>{healthGroup(item) === "unhealthy" ? "失败原因：" : ""}{item.status_basis}</p>}
           </section>
           <section><h2>连接信息</h2><dl className="ec-fields">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{["服务地址", "Slug", "接入接口"].includes(label) ? <code>{value}</code> : value}</dd></div>)}</dl>{item.description && <p>{item.description}</p>}</section></div>
-          <aside className="ec-service-management"><section><h2>引用关系</h2>{usage.data && !usage.isError && <strong>{(usage.data.references ?? []).length} 个引用</strong>}{references}<button className="text-button" onClick={() => setTab("references")}>查看引用关系</button></section><section><h2>服务管理</h2><p>{item.enabled ? "已启用" : "已停用"}</p><p className="muted">停用会停止健康探测并阻止新配置绑定；有引用时不能停用或删除。</p><div className="ec-inline-actions"><button className="secondary-button" disabled={blocked} onClick={() => onLifecycle(item, item.enabled ? "disable" : "enable")}>{item.enabled ? "停用" : "启用"}</button><button className="danger-button" disabled={blocked} onClick={() => onLifecycle(item, "delete")}>删除引擎</button></div></section></aside>
+          <aside className="ec-service-management"><section><h2>引用关系</h2>{usage.data && !usage.isError && <strong>{(usage.data.references ?? []).length} 个引用</strong>}{references}<button className="text-button" onClick={() => setTab("references")}>查看引用关系</button></section><section><h2>服务管理</h2><p>{item.enabled ? "已启用" : "已停用"}</p><p className="muted">停用会停止健康探测并阻止新配置绑定；有引用时不能停用或删除。</p><div className="ec-inline-actions"><button className="secondary-button" disabled={blocked} onClick={() => onLifecycle(item, item.enabled ? "disable" : "enable")}>{item.enabled ? "停用" : "启用"}</button></div></section></aside>
         </Tabs.Content>
         <Tabs.Content value="references"><section className="ec-reference-view"><header>{usage.data && !usage.isError && <span>{(usage.data.references ?? []).length} 个引用</span>}<button className="secondary-button" disabled={usage.isFetching} onClick={() => void usage.refetch()}>刷新引用</button></header><div className="ec-reference-content">{references}<p>工作流与智能体的引用会显示在此处；管理操作会先检查引用。</p></div></section></Tabs.Content>
         <Tabs.Content value="models">
@@ -114,17 +114,16 @@ export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis"
   </section>;
 }
 
-interface LifecycleProps { api: AudioHarnessApi; engine: EngineAsset; action: "disable" | "delete"; busy: boolean; onConfirm: () => Promise<void>; onClose: () => void; }
-export function EngineLifecycleDialog({ api, engine, action, busy, onConfirm, onClose }: LifecycleProps) {
-  const usage = useQuery({ queryKey: ["engine-console-lifecycle-usage", engine.id, action], queryFn: ({ signal }) => api.getEngineUsage(engine.id, signal), retry: false, refetchOnMount: "always" });
+interface DisableProps { api: AudioHarnessApi; engine: EngineAsset; busy: boolean; onConfirm: () => Promise<void>; onClose: () => void; restoreFocus: () => void; }
+export function EngineDisableDialog({ api, engine, busy, onConfirm, onClose, restoreFocus }: DisableProps) {
+  const usage = useQuery({ queryKey: ["engine-console-lifecycle-usage", engine.id, "disable"], queryFn: ({ signal }) => api.getEngineUsage(engine.id, signal), retry: false, refetchOnMount: "always" });
   const [failure, setFailure] = useState<string | null>(null);
-  const verb = action === "delete" ? "删除" : "停用";
   const referenced = Boolean(usage.data?.references?.length);
   const blocked = busy || usage.isFetching || usage.isError || !usage.data || referenced;
-  return <AlertDialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}><AlertDialog.Portal><AlertDialog.Overlay className="drawer-backdrop ec-confirm-overlay" /><AlertDialog.Content className="confirm-dialog ec-confirm ec-overlay-panel">
-    <AlertDialog.Title>{referenced ? `当前不能${verb}引擎` : `${verb}引擎？`}</AlertDialog.Title><AlertDialog.Description>{referenced ? `“${engine.name}”仍被以下处理链引用，请先解除引用：` : action === "delete" ? `将删除“${engine.name}”，此操作无法撤销。` : `停用“${engine.name}”后将停止健康探测，也不能再绑定到新配置。`}</AlertDialog.Description>
+  return <AlertDialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}><AlertDialog.Portal><AlertDialog.Overlay className="drawer-backdrop ec-confirm-overlay" /><AlertDialog.Content className="confirm-dialog ec-confirm ec-overlay-panel" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
+    <AlertDialog.Title>{referenced ? "当前不能停用引擎" : "停用引擎？"}</AlertDialog.Title><AlertDialog.Description>{referenced ? `“${engine.name}”仍被以下处理链引用，请先解除引用：` : `停用“${engine.name}”后将停止健康探测，也不能再绑定到新配置。`}</AlertDialog.Description>
     {usage.isFetching && <p role="status">正在检查引用…</p>}{usage.isError && <div className="alert alert-error" role="alert"><p>引用读取失败：{errorMessage(usage.error)}</p><button className="secondary-button" disabled={usage.isFetching} onClick={() => void usage.refetch()}>重试引用读取</button></div>}
     {referenced && <ul>{usage.data?.references?.map(reference => <li key={reference}>{reference}</li>)}</ul>}{failure && <p className="alert alert-error" role="alert">{failure}</p>}
-    <div className="panel-actions"><AlertDialog.Cancel className="secondary-button" disabled={busy}>{referenced ? "知道了" : "取消"}</AlertDialog.Cancel>{!referenced && <button className="danger-button" disabled={blocked} onClick={async () => { setFailure(null); try { await onConfirm(); } catch (reason) { setFailure(errorMessage(reason, `引擎${verb}失败，请重试。`)); } }}>{busy ? "正在处理…" : `确认${verb}`}</button>}</div>
+    <div className="panel-actions"><AlertDialog.Cancel className="secondary-button" disabled={busy}>{referenced ? "知道了" : "取消"}</AlertDialog.Cancel>{!referenced && <button className="danger-button" disabled={blocked} onClick={async () => { setFailure(null); try { await onConfirm(); } catch (reason) { setFailure(errorMessage(reason, "引擎停用失败，请重试。")); } }}>{busy ? "正在处理…" : "确认停用"}</button>}</div>
   </AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>;
 }

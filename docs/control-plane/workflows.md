@@ -49,6 +49,18 @@ curl -sS -X POST "http://localhost:8000/api/v1/audio-workflows/$WORKFLOW_ID/publ
 
 新建资源若未传 `document`，会获得默认的 Physical VAD → ASR 图，但其中 Engine 仍需绑定。
 
+前端的「会议系统」模板预置自动增益、两路物理 VAD、正式与预览转写、说话人分离和全局聚类。
+分离和聚类默认使用内置单说话人，可在构建页的节点属性中分别调整执行方式。
+模板保留节点参数默认值，外部引擎在目标环境的构建页绑定。
+
+「会议系统-说话人分离」沿用这两路 VAD、预览与正式 ASR 以及自动增益参数。
+双流式说话人分离同时接收增益后的连续 PCM 和正式 VAD 每秒提交的语音块。
+分离引擎直接提供 `diarization_cluster` 身份快照，图中无需单独的聚类节点。
+发布前，需在构建页为该节点绑定接口为 `ux_speaker_diarization_duplex` 的引擎。
+
+新建工作流时，两款会议模板分别预填 Slug `ai-meeting` 和 `ai-meeting-diarize`，
+可手动修改。发布后，Realtime Model 使用实际保存的 Slug。
+
 ## `AudioWorkflowDocument`
 
 ```json
@@ -85,6 +97,12 @@ curl -sS -X POST "http://localhost:8000/api/v1/audio-workflows/$WORKFLOW_ID/publ
 
 客户端不应把本表硬编码为动态插件目录；编辑器应调用 `/audio-node-types` 读取当前端口和 `config_schema`。
 
+普通说话人分离与全局聚类节点支持 `execution: "dummy"`（内置单说话人）。
+该模式使用 `engine_id: null`，将片段标记为同一位说话人并保留既有出口格式。
+`execution` 默认为 `"engine"`，在该模式下绑定兼容的服务实例。
+旧草稿中指向启用的本地 Dummy 条目的绑定在读取和保存时会归一化为节点选项，
+旧发布版本根据原有执行快照恢复。草稿读取不会增加修订号。
+
 `physical_vad.audio` 是主音频入口，VAD 判定、切片及后续节点都使用同一份 PCM；
 `physical_vad.detection_audio` 是仅检测入口，只接受私有 `vad_audio_chunk`。同步降噪
 响应中的处理音频用于 VAD 判定，响应中的原音用于 VAD 切片，因此其他引擎不会看到
@@ -106,9 +124,10 @@ curl -sS -X POST "http://localhost:8000/api/v1/audio-workflows/$WORKFLOW_ID/publ
 `batch_id` 和 `segment_id`；只有模型边界闭合且对应 PCM 收齐后才发布
 `diarization_local.completed` 并将完整片段送入 ASR。正常 EOF 排空模型闭合后的尾部，
 超过缓存限制或推理失败时显式失败开放，不静默丢弃有效语音。
-同一物理段的分角色转写共享 `item_source_id`，下游 ASR 的 `transcripts` 在该段完成后
-合并输出一次；`min_asr_segment_seconds` 对闭合的完整片段生效。流式会议模板的独立
-主转写分支仍由语义 VAD 划分轮次。旧 `segments` 输入继续按原行为处理。
+流式分离直接接入正式 ASR 时，同一物理段的分角色转写共享 `item_source_id`，
+正式 ASR 在该段完成后合并输出一次 `primary_transcript`。`min_asr_segment_seconds`
+对闭合的完整片段生效。「流式会议」模板的独立主转写分支仍由语义 VAD 划分轮次。
+旧 `segments` 输入继续按整段处理。
 迁移已有工作流时，先更新并重启服务，通过 `GET /audio-node-types` 确认新增出口，
 再读取当前 draft，将流式分离 `segments` 入边改为主物理 VAD 的 `speech_chunks`，
 使用 `expected_revision` 保存，校验后发布。完整 `audio` 输入仍需与 VAD 同源，包含静音。

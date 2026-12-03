@@ -4,7 +4,9 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { AudioHarnessApi, EngineAsset, EngineKind, EngineWritePayload } from "../api/types";
 import { errorMessage } from "../api/client";
 import { EngineEditor } from "../features/engines/EngineEditor";
-import { EngineDetails, EngineLifecycleDialog } from "../features/engines/EngineDetails";
+import { EngineDetails, EngineDisableDialog } from "../features/engines/EngineDetails";
+import { EngineCatalogTransfer } from "../features/engines/EngineCatalogTransfer";
+import { RowDeleteMenu } from "../components/RowDeleteMenu";
 import { engineDetailHref } from "../features/engines/engineLocation";
 import { checkDateLabel, healthGroup, healthLabels, kindMeta, readCatalog, statusLabel } from "../features/engines/model";
 import type { HealthFilter, ProbeIssue } from "../features/engines/model";
@@ -53,7 +55,9 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const [sort, setSort] = useState(listSnapshot?.sort ?? "attention");
   const [page, setPage] = useState(listSnapshot?.page ?? 1);
   const [editing, setEditing] = useState<EngineAsset | "new" | null>(null);
-  const [lifecycle, setLifecycle] = useState<{ engine: EngineAsset; action: "disable" | "delete" } | null>(null);
+  const [disabling, setDisabling] = useState<EngineAsset | null>(null);
+  const [transfer, setTransfer] = useState<"import" | "export" | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const locks = useRef(new Set<string>());
   const batchLock = useRef(false);
@@ -61,11 +65,23 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const [probes, setProbes] = useState<Record<string, ProbeState>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const editorOrigin = useRef<HTMLElement | null>(null);
+  const lifecycleOrigin = useRef<HTMLElement | null>(null);
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
+  const actionsMenu = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const capabilityBar = useRef<HTMLDivElement>(null);
   const tableScroll = useRef<HTMLDivElement>(null);
   const restoreList = useRef<EngineListSnapshot | undefined>(undefined);
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const dismissOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !actionsMenu.current?.contains(event.target)) setActionsOpen(false);
+    };
+    document.addEventListener("pointerdown", dismissOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", dismissOnOutsidePointer);
+  }, [actionsOpen]);
   useLayoutEffect(() => {
     if (engineId) { restoreList.current = listSnapshot; return; }
     const snapshot = restoreList.current;
@@ -203,21 +219,49 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     });
   };
   const openEdit = (item: EngineAsset) => { editorOrigin.current = document.activeElement as HTMLElement; setEditing(item); };
-  const changeLifecycle = async (item: EngineAsset, action: "enable" | "disable" | "delete") => {
-    if (action !== "enable") { setLifecycle({ engine: item, action }); return; }
+  const closeActions = () => {
+    setActionsOpen(false);
+    actionsTrigger.current?.focus();
+  };
+  const runAction = (action: () => void) => {
+    closeActions();
+    action();
+  };
+  const finishImport = (count: number, skippedBuiltin: number) => {
+    setNotice(`已导入 ${count} 个引擎。${skippedBuiltin > 0 ? `已跳过 ${skippedBuiltin} 个旧 Dummy 条目，可在工作流节点中选择内置执行方式。` : ""}`);
+    void client.invalidateQueries({ queryKey: catalogKey, exact: true });
+    void client.invalidateQueries({ queryKey: ["workflow-workbench"] });
+  };
+  const changeLifecycle = async (item: EngineAsset, action: "enable" | "disable") => {
+    if (action === "disable") {
+      lifecycleOrigin.current = document.activeElement as HTMLElement | null;
+      setDisabling(item);
+      return;
+    }
     try { await run(item.id, async () => { persist(await api.updateEngine(item.id, { enabled: true })); setMessages(current => ({ ...current, [item.id]: "引擎已启用，等待实际健康探测。" })); }); }
     catch (reason) { setMessages(current => ({ ...current, [item.id]: errorMessage(reason, "引擎启用失败。") })); }
   };
-  const confirmLifecycle = async () => {
-    if (!lifecycle) return;
-    await run(lifecycle.engine.id, async () => {
-      if (lifecycle.action === "delete") {
-        await api.deleteEngine(lifecycle.engine.id);
-        client.setQueryData<EngineAsset[]>(catalogKey, previous => previous?.filter(value => value.id !== lifecycle.engine.id));
-        client.removeQueries({ queryKey: ["engine-console-detail", lifecycle.engine.id], exact: true });
-        returnToList(); setNotice(`已删除 ${lifecycle.engine.name}。`);
-      } else { persist(await api.updateEngine(lifecycle.engine.id, { enabled: false })); setMessages(current => ({ ...current, [lifecycle.engine.id]: "引擎已停用。" })); }
-      setLifecycle(null);
+  const confirmDisable = async () => {
+    if (!disabling) return;
+    await run(disabling.id, async () => {
+      persist(await api.updateEngine(disabling.id, { enabled: false }));
+      setMessages(current => ({ ...current, [disabling.id]: "引擎已停用。" }));
+      setDisabling(null);
+    });
+  };
+  const remove = async (item: EngineAsset) => {
+    setDeleteError(null);
+    setNotice(null);
+    await run(item.id, async () => {
+      await api.deleteEngine(item.id);
+      await client.cancelQueries({ queryKey: catalogKey, exact: true });
+      client.setQueryData<EngineAsset[]>(catalogKey, previous => previous?.filter(value => value.id !== item.id));
+      client.removeQueries({ queryKey: ["engine-console-detail", item.id], exact: true });
+      client.removeQueries({ queryKey: ["engine-console-usage", item.id], exact: true });
+      void client.invalidateQueries({ queryKey: catalogKey, exact: true });
+      void client.invalidateQueries({ queryKey: ["workflow-workbench"] });
+      if (currentPage > 1 && visible.length === 1) setPage(currentPage - 1);
+      setNotice(`已删除 ${item.name}。`);
     });
   };
   const filtered = useMemo(() => {
@@ -249,8 +293,24 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const initialTab = new URLSearchParams(search).get("tab") === "references" ? "references" : "diagnosis";
   const activeProbe = engineId ? probes[engineId] : undefined;
   return <main className={`workspace-page ec-console${engineId ? " ec-detail" : " ec-list"}`}>
-    {!engineId && <><header className="page-heading"><div><h1 ref={headingRef} tabIndex={-1}>推理引擎</h1></div><div className="ec-page-actions"><button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => void catalog.refetch()}>{catalog.isFetching && catalog.data ? "刷新中…" : "刷新列表"}</button><button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0 || !items.some(item => item.enabled)} onClick={() => void probeAll()}>{batch ? "全部复检中…" : "复检全部已启用引擎"}</button><button className="primary-button" disabled={batch || catalog.isFetching} onClick={() => { editorOrigin.current = document.activeElement as HTMLElement; setEditing("new"); }}>注册引擎</button></div></header>
+    {!engineId && <><header className="page-heading"><div><h1 ref={headingRef} tabIndex={-1}>推理引擎</h1></div><div className="ec-page-actions">
+      <button className="primary-button" disabled={batch || catalog.isFetching} onClick={() => { editorOrigin.current = document.activeElement as HTMLElement; setEditing("new"); }}>注册引擎</button>
+      <div className="ec-actions-menu" ref={actionsMenu}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false); }}
+        onKeyDown={event => { if (actionsOpen && event.key === "Escape") { event.preventDefault(); closeActions(); } }}>
+        <button ref={actionsTrigger} className="secondary-button ec-actions-trigger" type="button" aria-label="更多操作" aria-expanded={actionsOpen} aria-controls={actionsOpen ? "engine-list-actions" : undefined} onClick={() => setActionsOpen(open => !open)}>
+          <span aria-hidden="true">⋯</span>
+        </button>
+        {actionsOpen && <div id="engine-list-actions" className="ec-actions-options" role="group" aria-label="引擎列表操作">
+          <button type="button" disabled={batch || pending.size > 0} onClick={() => runAction(() => setTransfer("import"))}>导入 JSON</button>
+          <button type="button" onClick={() => runAction(() => setTransfer("export"))}>导出 JSON</button>
+          <button type="button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => runAction(() => { void catalog.refetch(); })}>{catalog.isFetching && catalog.data ? "刷新中…" : "刷新列表"}</button>
+          <button type="button" disabled={catalog.isFetching || batch || pending.size > 0 || !items.some(item => item.enabled)} onClick={() => runAction(() => { void probeAll(); })}>{batch ? "全部复检中…" : "复检全部已启用引擎"}</button>
+        </div>}
+      </div>
+    </div></header>
     {catalog.isError && <div className="alert alert-error" role="alert">{errorMessage(catalog.error, "引擎列表读取失败。")}{catalog.data && <p>当前显示上次读取的目录，统计暂不可用。</p>}<button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => void catalog.refetch()}>重新加载</button></div>}
+    {deleteError && <div className="alert alert-error" role="alert"><span>{deleteError}</span><button className="text-button" onClick={() => setDeleteError(null)}>关闭</button></div>}
     {notice && <p className="ec-operation-message" role="status">{notice}</p>}
     <div className="ec-capabilities">
       <div ref={capabilityBar} className="ec-capability-tabs" role="group" aria-label="引擎能力">
@@ -298,10 +358,11 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
                 ? <time dateTime={item.status_observed_at}>{checkDateLabel(item.status_observed_at)}</time> : checkDateLabel(null)}</small>
             </td>
             <td className="ec-row-references"><Link className="text-button" aria-label={`查看 ${item.name} 引用`} to={engineDetailHref(item.id, "references")} onClick={event => followDetail(event, engineDetailHref(item.id, "references"))}>查看</Link></td>
-            <td className="ec-row-actions">
+            <td className="ec-row-actions"><div className="ec-row-action-buttons">
               <button className="text-button" aria-label={`编辑 ${item.name}`} disabled={batch || pending.has(item.id)} onClick={() => openEdit(item)}>编辑</button>
               <button className="text-button" aria-label={`复检 ${item.name}`} disabled={batch || pending.has(item.id) || !item.enabled} title={!item.enabled ? "引擎已停用，无法复检" : undefined} onClick={() => void probe(item)}>复检</button>
-            </td>
+              <RowDeleteMenu name={item.name} disabled={batch || pending.has(item.id)} listHeading={headingRef} onDelete={() => remove(item)} onError={setDeleteError} />
+            </div></td>
           </tr>;
         })}</tbody></table></div><footer className="ec-table-footer"><span>{filtered.length} 个服务实例</span><span>检查范围：已启用引擎</span></footer>
       {pages > 1 && <nav className="ec-pagination" aria-label="引擎分页"><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一页</button><span>第 {currentPage} / {pages} 页</span><button className="secondary-button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>下一页</button></nav>}
@@ -312,6 +373,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
       busy={batch || pending.has(engineId)} probing={activeProbe === "checking"} probeIssue={typeof activeProbe === "object" ? activeProbe : undefined} message={messages[engineId]} onUpdated={upsert} onEdit={openEdit}
       onProbe={item => void probe(item)} onLifecycle={(item, action) => void changeLifecycle(item, action)} onClose={returnToList} />}
     {editing && <EngineEditor key={`editor:${editing === "new" ? "new" : editing.id}`} engine={editing === "new" ? null : editing} initialKind={kind === "all" ? "asr" : kind} blocked={batch} onSave={save} onSaved={(item, withProbe) => { setEditing(null); setNotice(`已保存 ${item.name}。`); if (withProbe) void probe(item); }} onClose={() => setEditing(null)} restoreFocus={() => restoreFocus(editorOrigin.current)} />}
-    {lifecycle && <EngineLifecycleDialog key={`${lifecycle.engine.id}-${lifecycle.action}`} api={api} engine={lifecycle.engine} action={lifecycle.action} busy={pending.has(lifecycle.engine.id)} onConfirm={confirmLifecycle} onClose={() => setLifecycle(null)} />}
+    {disabling && <EngineDisableDialog key={disabling.id} api={api} engine={disabling} busy={pending.has(disabling.id)} onConfirm={confirmDisable} onClose={() => setDisabling(null)} restoreFocus={() => restoreFocus(lifecycleOrigin.current)} />}
+    {transfer && <EngineCatalogTransfer mode={transfer} api={api} onClose={() => setTransfer(null)} onImported={finishImport} restoreFocus={() => restoreFocus(actionsTrigger.current)} />}
   </main>;
 }

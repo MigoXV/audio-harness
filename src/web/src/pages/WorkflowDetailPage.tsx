@@ -14,6 +14,7 @@ import type {
   VectorSpace,
 } from "../api/types";
 import { AudioGraphEditor } from "../components/AudioGraphEditor";
+import { BuildDiscardDialog } from "../components/BuildDiscardDialog";
 import { BuildObjectHeader } from "../components/BuildObjectHeader";
 import { DeploymentPanel } from "../components/DeploymentPanel";
 import { RealtimeTestPanel } from "../components/RealtimeTestPanel";
@@ -94,6 +95,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
   const [vectorSpaces, setVectorSpaces] = useState<VectorSpace[]>([]);
   const [vectorWarning, setVectorWarning] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [validating, setValidating] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [validationNotice, setValidationNotice] = useState<string | null>(null);
@@ -104,6 +106,8 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
   const changeVersion = useRef(0);
   const draftRequest = useRef<AbortController | null>(null);
   const publishHeadingRef = useRef<HTMLHeadingElement>(null);
+  const discardTrigger = useRef<HTMLButtonElement>(null);
+  const draftStatus = useRef<HTMLSpanElement>(null);
 
   const load = useCallback(async () => {
     draftRequest.current?.abort();
@@ -178,21 +182,36 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
     const handleSaveShortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        if (saveState === "dirty" || saveState === "error") void saveDraft();
+        if (!discardOpen && (saveState === "dirty" || saveState === "error")) void saveDraft();
       }
     };
     window.addEventListener("keydown", handleSaveShortcut);
     return () => window.removeEventListener("keydown", handleSaveShortcut);
-  }, [saveDraft, saveState]);
+  }, [discardOpen, saveDraft, saveState]);
 
   const change = (next: AudioWorkflowDocument) => {
-    changeVersion.current += 1; setDocument(next); setSaveState("dirty"); setValidationNotice(null);
+    changeVersion.current += 1;
+    setDocument(next);
+    setSaveState(current => current === "saving" || current === "conflict" ? current : "dirty");
+    setValidationNotice(null);
   };
-  const discardChanges = () => {
-    if (workflow) setDocument(structuredClone(workflow.document));
+  const discardChanges = (baseline = workflow) => {
+    if (baseline) setDocument(structuredClone(baseline.document));
     changeVersion.current += 1;
     setSaveState("saved");
     setError(null);
+    setValidationNotice(null);
+  };
+  const confirmDiscard = async () => {
+    if (saveState !== "conflict") {
+      discardChanges();
+      return;
+    }
+    const latest = await api.getAudioWorkflowDraft(workflowId);
+    setWorkflow(latest);
+    discardChanges(latest);
+    setValidation(unvalidated);
+    void workbenchQuery.refetch();
   };
   const validation = workbench?.validation;
   const publishBlocked = useMemo(() => {
@@ -265,8 +284,11 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
     {notices}
   </>;
   const sidebarFooter = tab === "build" ? <div className="workflow-save-bar">
-    <span className={`workflow-save-status save-${saveState}`} role="status" title={`草稿 r${draftRevision}`}><i aria-hidden="true" />{draftSaved ? (desktopBuild ? "草稿已保存" : "已保存") : saveLabel}</span>
-    {(["dirty", "error", "saving"].includes(saveState)) && <button className="text-button" aria-label="保存草稿" disabled={saveState === "saving"} onClick={() => void saveDraft()}>{saveState === "saving" ? "保存中" : "保存"}</button>}
+    <span ref={draftStatus} tabIndex={-1} className={`workflow-save-status save-${saveState}`} role="status" title={`草稿 r${draftRevision}`}><i aria-hidden="true" />{draftSaved ? (desktopBuild ? "草稿已保存" : "已保存") : saveLabel}</span>
+    {hasUnsavedChanges && <div className="build-draft-actions">
+      {saveState !== "conflict" && <button className="text-button" aria-label="保存草稿" disabled={saveState === "saving"} onClick={() => void saveDraft()}>{saveState === "saving" ? "保存中" : "保存"}</button>}
+      <button ref={discardTrigger} type="button" className="text-button" disabled={saveState === "saving"} onClick={() => setDiscardOpen(true)}>放弃更改</button>
+    </div>}
   </div> : <div className="workflow-sidebar-footer">
     <div className={`builder-save-state save-${saveState}`}><i /><div><strong>{saveLabel}</strong><small>草稿 r{draftRevision}</small></div></div>
     <button className="secondary-button" disabled={!canSave} onClick={() => void saveDraft()}>{saveState === "saving" ? "正在保存…" : "保存草稿"}</button>
@@ -292,6 +314,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
         const nextTab = readWorkflowTab(new URLSearchParams(next.search).get("tab"));
         return nextTab !== tab && draftPhases.includes(nextTab);
       }} />
+    {tab === "build" && <BuildDiscardDialog open={discardOpen} onOpenChange={setDiscardOpen} reloadLatest={saveState === "conflict"} onConfirm={confirmDiscard} trigger={discardTrigger} status={draftStatus} />}
     {desktopBuild || sectionPage ? <BuildObjectHeader name={workflow.name} slug={workflow.slug} backHref={desktopBuild ? overviewHref : "/audio-workflows"}
       backLabel={desktopBuild ? "工作流详情" : "工作流列表"}
       nameHref={desktopBuild ? overviewHref : undefined}
@@ -306,25 +329,29 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
         {workbenchQuery.isError ? <div className="alert alert-error" role="alert">
           {errorMessage(workbenchQuery.error, "工作流配置读取失败。")} <button type="button" className="text-button" onClick={() => void workbenchQuery.refetch()}>重试</button>
         </div> : <div className="empty-state" role="status">正在加载当前标签…</div>}
-      </div> : tab === "build" ? <AudioGraphEditor
-      document={document}
-      nodeTypes={workbench.nodeTypes}
-      engines={workbench.engines}
-      vectorSpaces={vectorSpaces}
-      diagnostics={workbench.validation.diagnostics}
-      desktopLayout={desktopBuild}
-      sidebarOpen={sidebarOpen}
-      sidebarContent={sidebarContent}
-      sidebarFooter={sidebarFooter}
-      toolbarContent={<h2>流程画布</h2>}
-      testHref={workflowHref(workflowId, "test")}
-      onValidate={validateDraft}
-      validating={validating}
-      validationNotice={validationNotice}
-      validationBlockedReason={hasUnsavedChanges ? "请先保存当前草稿，再校验已保存的版本" : undefined}
-      onSidebarOpenChange={setSidebarOpen}
-      onChange={change}
-    /> : flatAccess ? <div className="workflow-access-flat">
+      </div> : tab === "build" ? <>
+      {!desktopBuild && !sidebarOpen && <div className="build-draft-toolbar-status" role="group" aria-label="草稿操作">{sidebarFooter}</div>}
+      <AudioGraphEditor
+        document={document}
+        nodeTypes={workbench.nodeTypes}
+        engines={workbench.engines}
+        vectorSpaces={vectorSpaces}
+        diagnostics={workbench.validation.diagnostics}
+        desktopLayout={desktopBuild}
+        sidebarOpen={sidebarOpen}
+        sidebarContent={sidebarContent}
+        sidebarFooter={sidebarOpen ? sidebarFooter : undefined}
+        toolbarContent={<h2>流程画布</h2>}
+        testHref={workflowHref(workflowId, "test")}
+        onValidate={validateDraft}
+        validating={validating}
+        validationNotice={validationNotice}
+        onDismissValidationNotice={() => setValidationNotice(null)}
+        validationBlockedReason={hasUnsavedChanges ? "请先保存当前草稿，再校验已保存的版本" : undefined}
+        onSidebarOpenChange={setSidebarOpen}
+        onChange={change}
+      />
+    </> : flatAccess ? <div className="workflow-access-flat">
       {hasNotices && notices}
       <section className="access-release">
         {publishHeading}

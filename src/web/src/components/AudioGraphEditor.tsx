@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
@@ -37,7 +37,7 @@ import { WorkflowInspector } from "./WorkflowInspector";
 import { createWorkflowNodeDraft, WorkflowNodeEngine, WorkflowNodeParameters } from "./WorkflowNodeConfiguration";
 import { WorkflowNodeSetup } from "./WorkflowNodeSetup";
 import { collectGraphPortOffsets, type PortOffsets } from "./graphLayout";
-import { applyAudioGraphTemplate, type AudioGraphTemplateId } from "./audioGraphTemplates";
+import { applyAudioGraphTemplate, audioGraphTemplates, type AudioGraphTemplateId } from "./audioGraphTemplates";
 import { EngineDetailLink } from "../features/engines/EngineDetailLink";
 import { WorkbenchSidebar } from "./WorkbenchSidebar";
 import { WorkflowNodeIcon } from "./WorkflowNodeIcon";
@@ -66,6 +66,7 @@ interface Props {
   validating: boolean;
   validationBlockedReason?: string;
   validationNotice?: string | null;
+  onDismissValidationNotice: () => void;
   onSidebarOpenChange: (open: boolean) => void;
   onChange: (document: AudioWorkflowDocument) => void;
 }
@@ -91,7 +92,7 @@ function AudioGraphEditorInner({
   sidebarOpen,
   sidebarContent,
   sidebarFooter,
-  toolbarContent, testHref, onValidate, validating, validationBlockedReason, validationNotice,
+  toolbarContent, testHref, onValidate, validating, validationBlockedReason, validationNotice, onDismissValidationNotice,
   onSidebarOpenChange,
   onChange,
 }: Props) {
@@ -106,12 +107,16 @@ function AudioGraphEditorInner({
   const [flowEdges, setFlowEdges] = useState<GraphEdge[]>(initialEdges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const fitButton = useRef<HTMLButtonElement>(null);
+  const validateButton = useRef<HTMLButtonElement>(null);
   const focusSidebar = useInspectorFocus(selectedId, desktopLayout ? fitButton : undefined);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [connectingKind, setConnectingKind] = useState<string | null>(null);
   const [pendingTemplate, setPendingTemplate] = useState<AudioGraphTemplateId | null>(null);
+  const usesMeetingSystemDefaults = pendingTemplate === "meeting_complete" || pendingTemplate === "meeting_system_diarization";
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const templateTrigger = useRef<HTMLButtonElement>(null);
+  const confirmingTemplate = useRef(false);
   const [outputDialogOpen, setOutputDialogOpen] = useState(false);
   const [outputName, setOutputName] = useState("");
   const [outputSource, setOutputSource] = useState("");
@@ -128,6 +133,8 @@ function AudioGraphEditorInner({
   const usableCanvas = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [minimumZoom, setMinimumZoom] = useState(.15);
+  const layoutRequest = useRef(0);
+  useLayoutEffect(() => () => { layoutRequest.current += 1; }, [document]);
   const toggleNodePicker = useCallback((open: boolean) => {
     if (open) {
       restorePickerFocus.current = true;
@@ -228,6 +235,8 @@ function AudioGraphEditorInner({
     const timer = window.setTimeout(() => {
       setFlowNodes(initialNodes);
       setFlowEdges(initialEdges);
+      setSelectedId(current => initialNodes.some(node => node.id === current) ? current : null);
+      setSelectedEdgeId(current => initialEdges.some(edge => edge.id === current) ? current : null);
       const shouldFitView = fitAfterGraphChange.current;
       fitAfterGraphChange.current = false;
       rerouteAfterRender(
@@ -257,9 +266,11 @@ function AudioGraphEditorInner({
     return () => window.cancelAnimationFrame(frame);
   }, [desktopLayout, fitView, inspectorOpen, sidebarOpen]);
   const arrangeGraph = useCallback(async () => {
+    const request = ++layoutRequest.current;
     try {
       const offsets = readPortOffsets(flowNodes);
       const { nodes: rawLayoutedNodes, outputOrder } = await layoutAudioGraph(flowNodes, flowEdges, offsets);
+      if (request !== layoutRequest.current) return;
       const outputByName = new Map(OUTPUTS.map((port) => [port.name, port]));
       const orderedOutputPorts = [
         ...outputOrder.flatMap((name) => {
@@ -284,7 +295,7 @@ function AudioGraphEditorInner({
       onChange({ ...document, layout });
       window.requestAnimationFrame(() => fitCanvas(.18, 260));
     } catch (reason) {
-      setConnectionError(reason instanceof Error ? `自动排列失败：${reason.message}` : "自动排列失败，请稍后重试。");
+      if (request === layoutRequest.current) setConnectionError(reason instanceof Error ? `自动排列失败：${reason.message}` : "自动排列失败，请稍后重试。");
     }
   }, [document, fitCanvas, flowEdges, flowNodes, onChange, readPortOffsets, rerouteAfterRender]);
 
@@ -504,20 +515,16 @@ function AudioGraphEditorInner({
   };
 
   const chooseTemplate = (template: AudioGraphTemplateId) => {
+    confirmingTemplate.current = true;
     setTemplatesOpen(false);
-    if (desktopLayout) {
-      restorePickerFocus.current = false;
-      toggleNodePicker(false);
-    }
     setPendingTemplate(template);
   };
 
   const confirmTemplate = () => {
     if (!pendingTemplate) return;
     const next = applyAudioGraphTemplate(document, pendingTemplate, vectorSpaces, engines);
-    // 模板的旧预置坐标未包含新版摘要和校验提示的高度。
-    // 用户已确认替换整图，因此用实际测量结果重新排列新模板。
-    next.layout = {};
+    // 其余模板的旧坐标需要按新版节点高度重新排列。
+    if (!usesMeetingSystemDefaults) next.layout = {};
     checkedInitialLayout.current = false;
     setSelectedId(null);
     setConnectionError(null);
@@ -546,21 +553,27 @@ function AudioGraphEditorInner({
     : node) : flowNodes, [desktopLayout, flowNodes, selectedId]);
 
   const templatesDialog = (
-    <Dialog.Root open={templatesOpen} onOpenChange={setTemplatesOpen}>
-      <Dialog.Trigger className="workflow-template-trigger" aria-label="快速模板">模板</Dialog.Trigger>
+    <Dialog.Root open={templatesOpen} onOpenChange={(open) => {
+      if (open && nodePickerOpen) {
+        restorePickerFocus.current = false;
+        toggleNodePicker(false);
+      }
+      setTemplatesOpen(open);
+    }}>
+      <Dialog.Trigger ref={templateTrigger} className={desktopLayout ? "text-button" : "workflow-template-trigger"} aria-label="快速模板">
+        <WorkflowUiIcon name="template" />模板
+      </Dialog.Trigger>
       <Dialog.Portal><Dialog.Overlay className="drawer-backdrop" />
-        <Dialog.Content className="confirm-dialog workflow-template-dialog">
+        <Dialog.Content className="confirm-dialog workflow-template-dialog" onCloseAutoFocus={(event) => {
+          if (confirmingTemplate.current) event.preventDefault();
+        }}>
           <header><Dialog.Title>快速模板</Dialog.Title><Dialog.Close className="icon-button" aria-label="关闭快速模板">×</Dialog.Close></header>
-          <Dialog.Description>选择处理链，确认后替换当前草稿；同类型节点的引擎与配置会保留。</Dialog.Description>
+          <Dialog.Description>选择处理链，确认后替换当前草稿。</Dialog.Description>
           <div className="audio-catalog-content">
-            <p>生成完整处理链与命名出口，只需选择执行引擎。</p>
-            <button onClick={() => chooseTemplate("physical_asr")}><strong>物理 VAD + ASR</strong><small>PCM → 物理 VAD → ASR</small></button>
-            <button onClick={() => chooseTemplate("physical_semantic_asr")}><strong>物理 + 语义 VAD + ASR</strong><small>PCM → 物理 VAD → 语义 VAD → ASR</small></button>
-            <button onClick={() => chooseTemplate("dual_physical_asr")}><strong>物理双路 VAD + ASR</strong><small>正式转写 + AHA 中间结果预览</small></button>
-            <button onClick={() => chooseTemplate("dual_physical_semantic_asr")}><strong>双路物理 + 语义 VAD + ASR</strong><small>正式分支语义判停 + AHA 中间结果预览</small></button>
-            <button onClick={() => chooseTemplate("voice_agent")}><strong>语音智能体</strong><small>仅允许声纹白名单中的说话人进入转写和智能体</small></button>
-            <button onClick={() => chooseTemplate("meeting_streaming")}><strong>流式会议</strong><small>持续识别说话人，保留语义轮次与分角色转写</small></button>
-            <button onClick={() => chooseTemplate("meeting_complete")}><strong>会议系统完全体</strong><small>双路语义判停、正式与预览转写、语音特征向量提取与搜索</small></button>
+            {audioGraphTemplates.map(({ id, name, description }) => <button className="workflow-template-option" type="button" key={id} aria-label={name} aria-describedby={`workflow-template-${id}`} onClick={() => chooseTemplate(id)}>
+              <WorkflowUiIcon name="template" />
+              <strong>{name}</strong><small id={`workflow-template-${id}`}>{description}</small>
+            </button>)}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -639,11 +652,12 @@ function AudioGraphEditorInner({
             {desktopLayout ? <>
               <button type="button" className="text-button workflow-fit-action" ref={fitButton} onClick={() => fitCanvas()}><WorkflowUiIcon name="fit-view" />适应视图</button>
               <Dialog.Trigger asChild><button type="button" className="text-button workflow-add-action" ref={pickerTrigger} disabled={!!nodeDraft}><WorkflowUiIcon name="plus" />添加节点</button></Dialog.Trigger>
+              {templatesDialog}
             </> : <>
               <button type="button" className="text-button" ref={pickerTrigger} onClick={() => { onSidebarOpenChange(true); window.requestAnimationFrame(() => nodeSearchInput.current?.focus()); }}><WorkflowUiIcon name="plus" />添加节点</button>
               <button type="button" className="text-button" onClick={() => fitCanvas()}><WorkflowUiIcon name="sliders" />完整画布</button>
             </>}
-            <button className="text-button" disabled={validating || Boolean(validationBlockedReason)} title={validationBlockedReason} onClick={() => void onValidate()}><WorkflowUiIcon name="check" />{validating ? "校验中…" : "校验"}</button>
+            <button ref={validateButton} type="button" className="text-button" disabled={validating || Boolean(validationBlockedReason)} title={validationBlockedReason} onClick={() => void onValidate()}><WorkflowUiIcon name="check" />{validating ? "校验中…" : "校验"}</button>
             {!desktopLayout && <Link className="primary-button" to={testHref}>测试</Link>}
           </div>
         </header>
@@ -656,7 +670,13 @@ function AudioGraphEditorInner({
             selectGraphNode(target.dataset.id);
           }
         }}>
-        {validationNotice && <div className="workflow-validation-notice" role="status">{validationNotice}</div>}
+        {validationNotice && <div className="workflow-validation-notice">
+          <span role="status">{validationNotice}</span>
+          <button type="button" className="icon-button" aria-label="关闭校验提示" onClick={() => {
+            onDismissValidationNotice();
+            validateButton.current?.focus({ preventScroll: true });
+          }}><WorkflowUiIcon name="close" /></button>
+        </div>}
         {connectionError && <div className="graph-toast">{connectionError}</div>}
         <ReactFlow
           nodes={inspectedNodes}
@@ -713,7 +733,6 @@ function AudioGraphEditorInner({
             <Dialog.Title className="sr-only">添加节点</Dialog.Title>
             <div className="workflow-picker-header">
               {search}
-              {templatesDialog}
               <Dialog.Close className="icon-button workflow-picker-close" aria-label="关闭添加节点"><WorkflowUiIcon name="picker-close" /></Dialog.Close>
             </div>
             {catalogGroups}
@@ -725,7 +744,6 @@ function AudioGraphEditorInner({
           <div className="workflow-type-legend" aria-label="连线类型图例"><span>类型</span>{(Object.keys(WORKFLOW_PORT_FAMILIES) as WorkflowPortFamily[]).map((family) => <span key={family} style={{ color: WORKFLOW_PORT_FAMILIES[family].color }}><i style={desktopLayout ? { height: WORKFLOW_PORT_FAMILIES[family].width } : undefined} /><span>{WORKFLOW_PORT_FAMILIES[family].label}</span></span>)}</div>
           {!desktopLayout && <p>当前显示 {flowNodes.length} 个节点。查看全部连接可使用「完整画布」。</p>}
         </footer>
-        <Link className="workflow-test-console-link" to={testHref}><WorkflowUiIcon name="play" /><span>测试控制台</span><small>运行后查看音频、转写与事件</small></Link>
       </section>
       {!desktopLayout && nodeSetup}
 
@@ -776,9 +794,15 @@ function AudioGraphEditorInner({
       <AlertDialog.Root open={pendingTemplate !== null} onOpenChange={(open) => { if (!open) setPendingTemplate(null); }}>
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="drawer-backdrop" />
-          <AlertDialog.Content className="confirm-dialog">
+          <AlertDialog.Content className="confirm-dialog" onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            confirmingTemplate.current = false;
+            templateTrigger.current?.focus({ preventScroll: true });
+          }}>
             <AlertDialog.Title>应用快速模板？</AlertDialog.Title>
-            <AlertDialog.Description>当前草稿的节点、连线、出口和布局会替换为标准模板。同类型节点已选择的引擎和配置会保留。</AlertDialog.Description>
+            <AlertDialog.Description>{usesMeetingSystemDefaults
+              ? "当前草稿将替换为所选会议模板的节点、连线、出口和默认参数。外部引擎在构建页绑定。"
+              : "当前草稿的节点、连线、出口和布局会替换为标准模板。同类型节点已选择的引擎和配置会保留。"}</AlertDialog.Description>
             <div className="panel-actions">
               <AlertDialog.Cancel className="secondary-button">取消</AlertDialog.Cancel>
               <AlertDialog.Action className="primary-button" onClick={confirmTemplate}>确认应用</AlertDialog.Action>

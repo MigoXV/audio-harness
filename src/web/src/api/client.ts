@@ -52,14 +52,13 @@ async function parseBody(response: Response): Promise<unknown> {
     : response.text();
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestResponse(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
   const response = await fetch(path, { credentials: "same-origin", ...init, headers });
-  const body = await parseBody(response);
   if (!response.ok) {
-    const envelope = body as ErrorEnvelope;
+    const envelope = await parseBody(response) as ErrorEnvelope;
     throw new ApiError(
       response.status,
       envelope.error?.code ?? "request_failed",
@@ -67,7 +66,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       envelope.error?.details,
     );
   }
-  return body as T;
+  return response;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return await parseBody(await requestResponse(path, init)) as T;
 }
 
 function query(filters: EngineFilters): string {
@@ -89,6 +92,13 @@ export const apiClient: AudioHarnessApi = {
   createEngine(payload) { return request<EngineAsset>("/api/v1/engines", { method: "POST", body: JSON.stringify(payload) }); },
   updateEngine(id, payload) { return request<EngineAsset>(`/api/v1/engines/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }); },
   async deleteEngine(id) { await request(`/api/v1/engines/${encodeURIComponent(id)}`, { method: "DELETE" }); },
+  async exportEngineCatalog(includeApiKeys) {
+    const response = await requestResponse(`/api/v1/engines/export${includeApiKeys ? "?include_api_keys=true" : ""}`, { cache: "no-store" });
+    return response.blob();
+  },
+  importEngineCatalog(json) {
+    return request("/api/v1/engines/import", { method: "POST", body: json });
+  },
   validateEngines() { return request<EngineValidation>("/api/v1/engines/validate", { method: "POST" }); },
   async probeEngine(id) {
     const value = await request<EngineValidation>(`/api/v1/engines/${encodeURIComponent(id)}/validate`, { method: "POST" });
@@ -113,6 +123,7 @@ export const apiClient: AudioHarnessApi = {
 
   listVoiceAgents(signal) { return request<VoiceAgent[]>("/api/v1/voice-agents", { signal }); },
   createVoiceAgent(payload) { return request<VoiceAgent>("/api/v1/voice-agents", { method: "POST", body: JSON.stringify(payload) }); },
+  async deleteVoiceAgent(id) { await request(`/api/v1/voice-agents/${encodeURIComponent(id)}`, { method: "DELETE" }); },
   getVoiceAgentDraft(id, signal) { return request<VoiceAgentDraft>(`/api/v1/voice-agents/${encodeURIComponent(id)}/draft`, { signal }); },
   saveVoiceAgentDraft(id, definition, expectedRevision) { return request<VoiceAgentDraft>(`/api/v1/voice-agents/${encodeURIComponent(id)}/draft`, { method: "PUT", body: JSON.stringify({ definition, expected_revision: expectedRevision }) }); },
   validateVoiceAgent(id) { return request(`/api/v1/voice-agents/${encodeURIComponent(id)}/validate`, { method: "POST" }); },

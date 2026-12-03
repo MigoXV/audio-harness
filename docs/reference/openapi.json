@@ -164,6 +164,90 @@
         }
       }
     },
+    "/api/v1/engines/export": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Export Engines",
+        "operationId": "export_engines_api_v1_engines_export_get",
+        "parameters": [
+          {
+            "name": "include_api_keys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Api Keys"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineTransferDocument"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engines/import": {
+      "post": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Import Engines",
+        "operationId": "import_engines_api_v1_engines_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngineTransferDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineImportResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engines/{engine_id}": {
       "get": {
         "tags": [
@@ -4728,10 +4812,6 @@
             "title": "Enabled",
             "default": true
           },
-          "status": {
-            "$ref": "#/components/schemas/EngineStatus",
-            "default": "unknown"
-          },
           "image": {
             "anyOf": [
               {
@@ -4755,6 +4835,27 @@
             ],
             "title": "Description"
           },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EngineStatus",
+            "default": "unknown"
+          },
           "status_basis": {
             "anyOf": [
               {
@@ -4777,23 +4878,6 @@
               }
             ],
             "title": "Status Observed At"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source"
-          },
-          "details": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Details"
           }
         },
         "additionalProperties": false,
@@ -4806,6 +4890,31 @@
           "target"
         ],
         "title": "EngineCreate"
+      },
+      "EngineImportResult": {
+        "properties": {
+          "imported": {
+            "type": "integer",
+            "title": "Imported"
+          },
+          "skipped_builtin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Builtin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "imported"
+        ],
+        "title": "EngineImportResult"
       },
       "EngineKind": {
         "type": "string",
@@ -5369,6 +5478,168 @@
           "inactive"
         ],
         "title": "EngineStatus"
+      },
+      "EngineTransferDocument": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "audio-harness.engine-catalog",
+            "title": "Format"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version"
+          },
+          "engines": {
+            "items": {
+              "$ref": "#/components/schemas/EngineTransferEntry"
+            },
+            "type": "array",
+            "title": "Engines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "format",
+          "version",
+          "engines"
+        ],
+        "title": "EngineTransferDocument"
+      },
+      "EngineTransferEntry": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EngineKind"
+          },
+          "api": {
+            "$ref": "#/components/schemas/EngineApi"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/EngineProtocol",
+            "default": "grpc"
+          },
+          "target": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Target"
+          },
+          "connect_timeout_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Connect Timeout Seconds",
+            "default": 10.0
+          },
+          "request_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Timeout Seconds"
+          },
+          "credential_env": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credential Env"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8192,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "kind",
+          "api",
+          "target"
+        ],
+        "title": "EngineTransferEntry"
       },
       "EngineUsageRead": {
         "properties": {
@@ -6514,6 +6785,26 @@
       },
       "SpeakerClusteringNode": {
         "properties": {
+          "engine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Id"
+          },
+          "execution": {
+            "type": "string",
+            "enum": [
+              "engine",
+              "dummy"
+            ],
+            "title": "Execution",
+            "default": "engine"
+          },
           "id": {
             "type": "string",
             "maxLength": 100,
@@ -6526,17 +6817,6 @@
             "const": "speaker_clustering",
             "title": "Kind",
             "default": "speaker_clustering"
-          },
-          "engine_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Engine Id"
           },
           "config": {
             "$ref": "#/components/schemas/SpeakerClusteringNodeConfig"
@@ -6666,6 +6946,26 @@
       },
       "SpeakerDiarizationNode": {
         "properties": {
+          "engine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Id"
+          },
+          "execution": {
+            "type": "string",
+            "enum": [
+              "engine",
+              "dummy"
+            ],
+            "title": "Execution",
+            "default": "engine"
+          },
           "id": {
             "type": "string",
             "maxLength": 100,
@@ -6678,17 +6978,6 @@
             "const": "speaker_diarization",
             "title": "Kind",
             "default": "speaker_diarization"
-          },
-          "engine_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Engine Id"
           },
           "config": {
             "$ref": "#/components/schemas/SpeakerDiarizationNodeConfig"
@@ -7657,6 +7946,12 @@
       },
       "WorkflowSettingsRead": {
         "properties": {
+          "realtime_finish_timeout_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Realtime Finish Timeout Seconds",
+            "default": 120.0
+          },
           "min_chunk_bytes": {
             "type": "integer",
             "minimum": 2.0,
@@ -7726,6 +8021,12 @@
       },
       "WorkflowSettingsUpdate": {
         "properties": {
+          "realtime_finish_timeout_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Realtime Finish Timeout Seconds",
+            "default": 120.0
+          },
           "min_chunk_bytes": {
             "type": "integer",
             "minimum": 2.0,

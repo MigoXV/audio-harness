@@ -13,12 +13,21 @@ globalStyle(".object-records", { "@media": { [desktop]: { flex: 1, minHeight: 0,
 globalStyle(".object-list-panel .table-header", { "@media": { [desktop]: { overflowY: "hidden", scrollbarGutter: "stable" } } });
 globalStyle(".object-list-page .object-list-panel .workflow-row", {
   paddingInline: vars.space.x3,
-  "@media": { "screen and (max-width: 700px)": { gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr) 20px" } },
+  "@media": { "screen and (max-width: 700px)": { gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr) 32px" } },
 });
-globalStyle(".object-list-panel .workflow-row > span", { minWidth: 0, overflowWrap: "anywhere" });
-globalStyle(".object-list-panel .object-records:focus-visible, .object-list-panel .object-records > .workflow-row:focus-visible", {
+globalStyle(".object-record-link", {
+  gridColumn: "1 / -2", display: "grid", gridTemplateColumns: "subgrid", alignItems: "center", alignSelf: "stretch", textDecoration: "none",
+});
+globalStyle(".object-list-panel .workflow-row > span, .object-record-link > span", { minWidth: 0, overflowWrap: "anywhere" });
+globalStyle(".object-record-link > span:nth-child(n+3)", { "@media": { "screen and (max-width: 700px)": { display: "none" } } });
+globalStyle(".object-records > .workflow-row", { position: "relative" });
+globalStyle(".object-record-link::after", { content: "''", position: "absolute", inset: 0 });
+globalStyle(".object-records .row-delete-menu-trigger", { position: "relative" });
+globalStyle(".object-records > .workflow-row:hover", { background: vars.color.hover });
+globalStyle(".object-list-panel .object-records:focus-visible, .object-record-link:focus-visible", {
   outline: `2px solid ${vars.color.focus}`, outlineOffset: -2,
 });
+globalStyle(".object-operation-message", { flexShrink: 0, marginBottom: vars.space.x2, color: vars.color.text });
 globalStyle(".voice-agent-create-card > .form-grid", { "@media": { [desktop]: { flex: 1, minHeight: 0, alignContent: "start", overflowY: "auto", overscrollBehavior: "contain" } } });
 
 // 工作流非构建阶段也必须允许网格和内容主体缩小到视口内。

@@ -185,148 +185,85 @@ describe("audio graph templates", () => {
     ]);
   });
 
-  it("builds the complete meeting graph with vector search on semantic segments", () => {
-    const result = applyAudioGraphTemplate(existing, "meeting_complete", [{
-      collection_name: "meeting-features",
-      vectors: [{ name: "meeting-model", size: 256, distance: "cosine" }],
-      template: "voiceprint",
-    }]);
+  it("reproduces the meeting reference with portable defaults", () => {
+    const result = applyAudioGraphTemplate(existing, "meeting_complete");
 
     expect(result.nodes.map((node) => node.id)).toEqual([
-      "physical-vad",
-      "semantic-vad",
-      "asr",
-      "interim-physical-vad",
-      "interim-asr",
-      "audio-embedding",
-      "vector-search",
-      "speaker-diarization",
-      "speaker-asr",
-      "speaker-clustering",
+      "physical-vad", "interim-physical-vad", "interim-asr", "speaker-diarization",
+      "speaker-asr", "automatic-gain-control", "speaker-clustering",
     ]);
-    expect(result.edges).toContainEqual({
-      id: "semantic-vad-to-audio-embedding",
-      source: { kind: "node", node_id: "semantic-vad", port: "segments" },
-      target: { node_id: "audio-embedding", port: "segments" },
+    expect(result.edges.map(({ source, target }) => [
+      source.kind === "input" ? "$input.audio" : `${source.node_id}.${source.port}`,
+      `${target.node_id}.${target.port}`,
+    ])).toEqual([
+      ["speaker-diarization.segments", "speaker-asr.segments"],
+      ["interim-physical-vad.segments", "interim-asr.segments"],
+      ["automatic-gain-control.audio", "physical-vad.audio"],
+      ["automatic-gain-control.audio", "interim-physical-vad.audio"],
+      ["$input.audio", "automatic-gain-control.audio"],
+      ["speaker-diarization.segments", "speaker-clustering.segments"],
+      ["physical-vad.segments", "speaker-diarization.segments"],
+    ]);
+    expect(result.outputs.map(({ name, source }) => [name, source.node_id, source.port])).toEqual([
+      ["interim_transcript", "interim-asr", "transcripts"],
+      ["speech_started", "physical-vad", "speech_started"],
+      ["diarization_local", "speaker-diarization", "local_results"],
+      ["speaker_transcript", "speaker-asr", "speaker_transcripts"],
+      ["diarization_cluster", "speaker-clustering", "results"],
+      ["speech_stopped", "physical-vad", "speech_stopped"],
+      ["primary_transcript", "speaker-asr", "transcripts"],
+    ]);
+    expect(result.nodes.find((node) => node.id === "physical-vad")).toMatchObject({
+      config: { min_segment_seconds: 0.5, postprocessing: { parameters: { max_speech_frame: 3000, min_silence_frame: 300 } } },
     });
-    expect(result.edges).toContainEqual({
-      id: "audio-embedding-to-vector-search",
-      source: { kind: "node", node_id: "audio-embedding", port: "embeddings" },
-      target: { node_id: "vector-search", port: "embeddings" },
-    });
-    expect(result.edges).toContainEqual({
-      id: "semantic-vad-to-speaker-diarization",
-      source: { kind: "node", node_id: "semantic-vad", port: "segments" },
-      target: { node_id: "speaker-diarization", port: "segments" },
-    });
-    expect(result.edges).toContainEqual({
-      id: "semantic-vad-to-asr",
-      source: { kind: "node", node_id: "semantic-vad", port: "segments" },
-      target: { node_id: "asr", port: "segments" },
-    });
-    expect(result.edges).toContainEqual({
-      id: "speaker-diarization-to-speaker-asr",
-      source: { kind: "node", node_id: "speaker-diarization", port: "segments" },
-      target: { node_id: "speaker-asr", port: "segments" },
-    });
-    expect(result.nodes.find((node) => node.id === "audio-embedding")).toMatchObject({
-      kind: "audio_embedding",
-      config: { algorithm: "meeting-model", expected_dimension: 256, normalize: true },
-    });
-    expect(result.nodes.find((node) => node.id === "vector-search")).toMatchObject({
-      kind: "vector_search",
-      config: { collection_name: "meeting-features", vector_name: "meeting-model", top_k: 10 },
-    });
-    expect(result.outputs).toContainEqual({
-      name: "vector_search",
-      source: { kind: "node", node_id: "vector-search", port: "results" },
+    expect(result.nodes.find((node) => node.id === "interim-physical-vad")).toMatchObject({
+      config: { min_segment_seconds: 0.2, postprocessing: { parameters: { max_speech_frame: 200, min_silence_frame: 10 } } },
     });
     expect(result.nodes.find((node) => node.id === "speaker-diarization")).toMatchObject({
-      kind: "speaker_diarization",
-      config: {
-        min_batch_seconds: 60,
-        max_batch_seconds: 120,
-        min_asr_segment_seconds: 0.5,
-        postprocessing: {
-          processor: "audio_harness.diarization.vad_coverage",
-          version: 1,
-        },
-      },
+      execution: "dummy", config: { min_batch_seconds: 0, max_batch_seconds: 120, min_asr_segment_seconds: 0.5 },
     });
     expect(result.nodes.find((node) => node.id === "speaker-clustering")).toMatchObject({
-      kind: "speaker_clustering",
-      config: {
-        clustering_algorithm: "hdbscan",
-        parameters: {
-          min_cluster_size: 2,
-          min_samples: 2,
-          cluster_selection_epsilon: 0,
-          allow_single_cluster: false,
-        },
-        postprocessing: {
-          processor: "audio_harness.speaker_clustering.complete_link_merge",
-          version: 1,
-          high_similarity_threshold: 0.70,
-          low_similarity_threshold: 0.50,
-        },
-      },
+      execution: "dummy", config: { clustering_algorithm: "hdbscan", parameters: { min_cluster_size: 2, min_samples: 2 } },
     });
-    expect(result.outputs).toContainEqual({
-      name: "diarization_local",
-      source: { kind: "node", node_id: "speaker-diarization", port: "local_results" },
-    });
-    expect(result.outputs).toContainEqual({
-      name: "diarization_cluster",
-      source: { kind: "node", node_id: "speaker-clustering", port: "results" },
-    });
-    expect(result.outputs).toContainEqual({
-      name: "speaker_transcript",
-      source: { kind: "node", node_id: "speaker-asr", port: "speaker_transcripts" },
-    });
-    expect(result.nodes.find((node) => node.id === "speaker-asr")).toMatchObject({
-      kind: "asr",
-      engine_id: "asr-1",
-    });
+    expect(result.nodes.find((node) => node.id === "automatic-gain-control")).toMatchObject({ config: { output_gain_db: 4.5 } });
+    expect(result.nodes.every((node) => node.engine_id === null)).toBe(true);
+    expect(Object.keys(result.layout ?? {}).sort()).toEqual(result.nodes.map((node) => node.id).sort());
   });
 
-  it("preserves the speaker ASR configuration when reapplying the complete meeting template", () => {
-    const first = applyAudioGraphTemplate(existing, "meeting_complete");
-    const speakerRecognition = first.nodes.find((node) => node.id === "speaker-asr");
-    if (!speakerRecognition || speakerRecognition.kind !== "asr") {
-      throw new Error("speaker ASR missing");
+  it("resets edited execution modes to the preset when applied again", () => {
+    const result = applyAudioGraphTemplate(existing, "meeting_complete");
+    for (const node of result.nodes) {
+      if (node.kind === "speaker_diarization" || node.kind === "speaker_clustering") node.execution = "engine";
     }
-    speakerRecognition.engine_id = "speaker-asr-1";
-    speakerRecognition.config = { remove_punctuation: true };
+    const next = applyAudioGraphTemplate(result, "meeting_complete");
+    expect(next.nodes.find((node) => node.kind === "speaker_diarization")).toMatchObject({ execution: "dummy" });
+    expect(next.nodes.find((node) => node.kind === "speaker_clustering")).toMatchObject({ execution: "dummy" });
+  });
 
-    const result = applyAudioGraphTemplate(first, "meeting_complete");
-
-    expect(result.nodes.find((node) => node.id === "speaker-asr")).toMatchObject({
-      engine_id: "speaker-asr-1",
-      config: { remove_punctuation: true },
+  it("keeps the meeting graph and outputs aligned when replacing diarization and clustering with duplex", () => {
+    const meeting = applyAudioGraphTemplate(existing, "meeting_complete");
+    const duplex = applyAudioGraphTemplate(existing, "meeting_system_diarization");
+    const diarization = duplex.nodes.find((node) => node.kind === "streaming_speaker_diarization");
+    expect(diarization).toMatchObject({
+      id: "speaker-diarization", engine_id: null,
+      config: { input_buffer_latency_ms: 320, min_asr_segment_seconds: 0.5, max_pending_audio_seconds: 120, max_segments: 10000 },
     });
+    expect(duplex.nodes.filter((node) => node.id !== diarization?.id))
+      .toEqual(meeting.nodes.filter((node) => node.id !== diarization?.id && node.kind !== "speaker_clustering"));
+    expect(duplex.nodes.every((node) => node.engine_id === null)).toBe(true);
+    expect(duplex.edges.filter((edge) => edge.target.node_id === diarization?.id).map(({ source, target }) => [source, target.port])).toEqual([
+      [{ kind: "node", node_id: "automatic-gain-control", port: "audio" }, "audio"],
+      [{ kind: "node", node_id: "physical-vad", port: "speech_chunks" }, "segments"],
+    ]);
+    expect(duplex.edges.some((edge) => edge.target.node_id === "speaker-clustering")).toBe(false);
+    expect(duplex.outputs).toEqual(meeting.outputs.map((output) => output.name === "diarization_cluster"
+      ? { ...output, source: { kind: "node", node_id: "speaker-diarization", port: "cluster_results" } } : output));
+    expect(duplex.layout).not.toHaveProperty("speaker-clustering");
+    expect(meeting.nodes.find((node) => node.kind === "speaker_clustering")).toMatchObject({ execution: "dummy" });
   });
 
-  it.each(["engine_feature", "dummy_clustering"] as const)("uses enabled %s for speaker clustering", (api) => {
-    const embeddingEngine = {
-      id: "embedding-without-capabilities",
-      enabled: true,
-      api,
-      details: {},
-    } as EngineAsset;
-
-    const result = applyAudioGraphTemplate(
-      existing,
-      "meeting_complete",
-      [],
-      [embeddingEngine],
-    );
-
-    expect(result.nodes.find((node) => node.kind === "speaker_clustering"))
-      .toMatchObject({ engine_id: embeddingEngine.id });
-  });
-
-  it("preserves configured vector nodes when reapplying the complete meeting template", () => {
-    const first = applyAudioGraphTemplate(existing, "meeting_complete");
+  it("preserves configured vector nodes when reapplying the streaming meeting template", () => {
+    const first = applyAudioGraphTemplate(existing, "meeting_streaming");
     const embedding = first.nodes.find((node) => node.id === "audio-embedding");
     const search = first.nodes.find((node) => node.id === "vector-search");
     if (!embedding || embedding.kind !== "audio_embedding" || !search || search.kind !== "vector_search") {
@@ -336,7 +273,7 @@ describe("audio graph templates", () => {
     embedding.config = { algorithm: "custom-model", expected_dimension: 384, normalize: false };
     search.config = { ...search.config, collection_name: "custom-collection", vector_name: "custom-model", top_k: 25 };
 
-    const result = applyAudioGraphTemplate(first, "meeting_complete", [{
+    const result = applyAudioGraphTemplate(first, "meeting_streaming", [{
       collection_name: "other",
       vectors: [{ name: "other-model", size: 192, distance: "cosine" }],
       template: null,

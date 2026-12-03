@@ -100,7 +100,7 @@ def archive_snapshot(session: Session, snapshot: dict) -> None:
         released_at = datetime.fromisoformat(item["activated_at"].replace("Z", "+00:00")) if item.get("activated_at") else updated_at
         row = AudioWorkflowRevision(
             audio_workflow_id=workflow_id, revision=version,
-            document=document.model_dump(mode="json"), compiled_plan=compiled_audio_graph_document(plan),
+            document=plan.definition.model_dump(mode="json"), compiled_plan=compiled_audio_graph_document(plan),
             created_at=released_at, activated_at=released_at,
         )
         session.add(row)

@@ -107,11 +107,11 @@ def test_dummy_api_is_only_compatible_with_clustering(kind: str) -> None:
 
 
 @pytest.mark.asyncio
-async def test_dummy_engine_compiles_restores_and_runs_workflow() -> None:
+@pytest.mark.parametrize("legacy_revision", [False, True])
+async def test_dummy_nodes_compile_restore_and_run_workflow(legacy_revision: bool) -> None:
     import asyncio
-    from dataclasses import replace
 
-    from audio_harness.engines.models import EngineKind, EngineProtocol
+    from audio_harness.engines.models import EngineKind
     from audio_harness.inferencers.asr.base import AsrInferencer
     from audio_harness.workflows.compiler import (
         compile_audio_graph, compiled_audio_graph_document, restore_audio_graph,
@@ -119,24 +119,38 @@ async def test_dummy_engine_compiles_restores_and_runs_workflow() -> None:
     from audio_harness.workflows.runtime import (
         AudioInferenceRequest, AudioRuntimeConfig, AudioWorkflowRuntime,
     )
-    from tests.test_diarization import _asset, _cluster_workflow, _Asr, _Diarization, _Vad, _audio
+    from tests.test_diarization import _asset, _cluster_workflow, _Asr, _Vad, _audio
 
     assets = {
         "vad-engine": _asset("vad-engine", EngineKind.VAD, EngineApi.UX_VAD),
         "asr-engine": _asset("asr-engine", EngineKind.ASR, EngineApi.UX_SPEECH),
         "diarization-engine": _asset("diarization-engine", EngineKind.DIARIZATION, EngineApi.UX_SPEAKER_DIARIZATION),
-        "clustering-engine": replace(
-            _asset("clustering-engine", EngineKind.EMBEDDING, EngineApi.DUMMY_CLUSTERING),
-            protocol=EngineProtocol.DUMMY, target="dummy://clustering",
-        ),
+        "clustering-engine": _asset("clustering-engine", EngineKind.EMBEDDING, EngineApi.ENGINE_FEATURE),
     }
     definition = _cluster_workflow()
-    plan = compile_audio_graph(definition, assets=assets)
-    restored = restore_audio_graph(definition, compiled_audio_graph_document(plan))
-    assert restored.nodes["clustering"].engine_snapshot.api is EngineApi.DUMMY_CLUSTERING
+    if legacy_revision:
+        serialized = compiled_audio_graph_document(compile_audio_graph(definition, assets=assets))
+        for node_id, api, target in (
+            ("diarization", "dummy_diarize", "dummy://diarize"),
+            ("clustering", "dummy_clustering", "dummy://clustering"),
+        ):
+            serialized["engine_snapshots"][node_id].update(api=api, protocol="dummy", target=target)
+    else:
+        definition = definition.model_copy(update={"nodes": [
+            node.model_copy(update={"execution": "dummy", "engine_id": None})
+            if node.id in {"diarization", "clustering"} else node
+            for node in definition.nodes
+        ]})
+        serialized = compiled_audio_graph_document(compile_audio_graph(definition, assets={
+            key: asset for key, asset in assets.items() if key in {"vad-engine", "asr-engine"}
+        }))
+        assert set(serialized["engine_snapshots"]) == {"vad", "asr"}
+    restored = restore_audio_graph(definition, serialized)
+    assert {node.id for node in restored.definition.nodes if getattr(node, "execution", None) == "dummy"} == {"diarization", "clustering"}
+    assert {snapshot.id for snapshot in restored.engine_snapshots} == {"vad-engine", "asr-engine"}
     runtime = AudioWorkflowRuntime(
         plan=restored,
-        inferencers={"vad": _Vad(), "asr": _Asr(), "diarization": _Diarization(), "clustering": DummyClusteringInferencer()},
+        inferencers={"vad": _Vad(), "asr": _Asr()},
         runtime_config=AudioRuntimeConfig(4, 32), asr_semaphore=asyncio.Semaphore(1),
     )
     outputs = [output async for output in runtime.stream(
@@ -144,4 +158,5 @@ async def test_dummy_engine_compiles_restores_and_runs_workflow() -> None:
     )]
     result = next(output.payload for output in outputs if output.name == "diarization_cluster")
     assert result.phase == "completed"
-    assert [a.speaker_id for a in result.assignments] == [0, 0]
+    assert result.assignments
+    assert {a.speaker_id for a in result.assignments} == {0}

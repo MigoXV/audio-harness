@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
-import type { AudioHarnessApi, EngineAsset, EngineKind, EngineWritePayload } from "../api/types";
+import type { AudioHarnessApi, EngineAsset, EngineKind, EngineTransferDocument, EngineWritePayload } from "../api/types";
 import { EngineConsolePage } from "./EngineConsolePage";
 import { kindMeta, kinds } from "../features/engines/model";
 
@@ -17,6 +17,10 @@ const asset: EngineAsset = {
   consecutive_failures: 0, next_probe_at: null, source: null, details: { opaque_extension: { preserved: true } }, revision: 1,
   created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z",
 };
+const transferDocument: EngineTransferDocument = {
+  format: "audio-harness.engine-catalog", version: 1,
+  engines: [{ slug: "migrated-asr", name: "迁移的 ASR", kind: "asr", api: "ux_speech", protocol: "grpc", target: "asr.internal:50051", connect_timeout_seconds: 10, enabled: true }],
+};
 function fixture(initial: EngineAsset[] = [asset]) {
   let items = initial.map(item => structuredClone(item));
   const api = {
@@ -25,6 +29,12 @@ function fixture(initial: EngineAsset[] = [asset]) {
     createEngine: vi.fn(async (payload: EngineWritePayload) => { const item = { ...asset, ...payload, id: `new-${items.length}`, status: "unknown" as const }; items.push(item); return item; }),
     updateEngine: vi.fn(async (id: string, payload: Partial<EngineWritePayload>) => { items = items.map(item => item.id === id ? { ...item, ...payload } : item); return items.find(item => item.id === id)!; }),
     deleteEngine: vi.fn(async (id: string) => { items = items.filter(item => item.id !== id); }),
+    exportEngineCatalog: vi.fn<(includeKeys: boolean) => Promise<Blob>>(async () => new Blob([JSON.stringify(transferDocument)])),
+    importEngineCatalog: vi.fn(async (json: string) => {
+      const { engines } = JSON.parse(json) as EngineTransferDocument;
+      items.push(...engines.map(entry => ({ ...asset, ...entry, id: `imported-${entry.slug}`, status: "unknown" as const })));
+      return { imported: engines.length };
+    }),
     probeEngine: vi.fn(async (id: string) => ({ engine_id: id, name: asset.name, revision: 1, outcome: "passed", message: null as string | null, latency_ms: 12 })),
     validateEngines: vi.fn(async () => ({ results: items.filter(item => item.enabled).map(item => ({ engine_id: item.id, name: item.name, revision: 1, outcome: "passed" })) })),
     getEngineUsage: vi.fn(async (id: string) => ({ engine_id: id, references: [] as string[] })),
@@ -47,6 +57,11 @@ async function details(name = asset.name) {
   return dialog;
 }
 function fill(dialog: HTMLElement, label: RegExp, value: string) { fireEvent.change(within(dialog).getByLabelText(label), { target: { value } }); }
+function listAction(name: string) {
+  const trigger = screen.getByRole("button", { name: "更多操作" });
+  if (trigger.getAttribute("aria-expanded") === "false") fireEvent.click(trigger);
+  return within(screen.getByRole("group", { name: "引擎列表操作" })).getByRole("button", { name });
+}
 
 describe("engine management and diagnostics", () => {
   it("combines status, capability and search while preserving the capability totals", async () => {
@@ -194,7 +209,7 @@ describe("engine management and diagnostics", () => {
     expect(within(otherRow).getByText("检测通过")).toBeVisible();
     expect(screen.getByRole("button", { name: `编辑 ${asset.name}` })).toBeDisabled();
     expect(screen.getByRole("button", { name: "编辑 其他引擎" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "复检全部已启用引擎" })).toBeDisabled();
+    expect(listAction("复检全部已启用引擎")).toBeDisabled();
     finish({ engine_id: asset.id, name: asset.name, revision: 1, outcome: "passed", message: null as string | null, latency_ms: 12 });
     await waitFor(() => expect(button).toBeEnabled());
   });
@@ -213,7 +228,7 @@ describe("engine management and diagnostics", () => {
     let finish!: (value: Awaited<ReturnType<typeof api.validateEngines>>) => void;
     api.validateEngines.mockImplementation(() => new Promise(resolve => { finish = resolve; })); setup(typed);
     await screen.findByRole("link", { name: asset.name });
-    fireEvent.click(screen.getByRole("button", { name: "复检全部已启用引擎" }));
+    fireEvent.click(listAction("复检全部已启用引擎"));
     await waitFor(() => expect(api.validateEngines).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: `编辑 ${asset.name}` })).toBeDisabled();
     expect(screen.getAllByText("检测中")).toHaveLength(3);
@@ -265,22 +280,141 @@ describe("engine management and diagnostics", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "重试引用读取" }));
     expect(await within(dialog).findByText("当前没有工作流或智能体引用该引擎。")).toBeVisible();
   });
-  it.each(["disable", "delete"])("blocks %s when references exist", async action => {
+  it("blocks disable when references exist", async () => {
     const { api, typed } = fixture(); api.getEngineUsage.mockResolvedValue({ engine_id: asset.id, references: ["主语音图 草稿"] }); setup(typed); const dialog = await details();
-    fireEvent.click(within(dialog).getByRole("button", { name: action === "disable" ? "停用" : "删除引擎" }));
-    const confirm = await screen.findByRole("alertdialog", { name: action === "disable" ? "当前不能停用引擎" : "当前不能删除引擎" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "停用" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "当前不能停用引擎" });
     expect(within(confirm).getByText("主语音图 草稿")).toBeVisible();
     expect(within(confirm).queryByRole("button", { name: /^确认/ })).not.toBeInTheDocument();
-    expect(api.deleteEngine).not.toHaveBeenCalled(); expect(api.updateEngine).not.toHaveBeenCalled();
+    expect(api.updateEngine).not.toHaveBeenCalled();
   });
-  it("keeps a rejected delete open for retry", async () => {
-    const { api, typed } = fixture(); api.deleteEngine.mockRejectedValueOnce(new ApiError(409, "conflict", "新增引用阻止删除")); setup(typed); const dialog = await details();
-    fireEvent.click(within(dialog).getByRole("button", { name: "删除引擎" })); const confirm = screen.getByRole("alertdialog");
-    await waitFor(() => expect(within(confirm).getByRole("button", { name: "确认删除" })).toBeEnabled()); fireEvent.click(within(confirm).getByRole("button", { name: "确认删除" }));
-    expect(await within(confirm).findByRole("alert")).toHaveTextContent("新增引用阻止删除");
-    fireEvent.click(within(confirm).getByRole("button", { name: "确认删除" }));
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  it("displays a reference rejection and allows retry from the same row", async () => {
+    const { api, typed } = fixture();
+    api.deleteEngine.mockRejectedValueOnce(new ApiError(409, "conflict", "语音智能体草稿正在引用引擎"));
+    setup(typed);
+    const trigger = await screen.findByRole("button", { name: `${asset.name}的更多操作` });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("语音智能体草稿正在引用引擎");
+    expect(api.getEngineUsage).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: asset.name })).toBeVisible();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
     expect(await screen.findByText("尚未注册引擎")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+  it("dismisses the row menu with Escape and deletes without navigating or losing filters", async () => {
+    const { api, typed } = fixture();
+    const { router } = setup(typed);
+    const trigger = await screen.findByRole("button", { name: `${asset.name}的更多操作` });
+    const search = screen.getByRole("textbox", { name: "搜索引擎" });
+    fireEvent.change(search, { target: { value: asset.slug } });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("menuitem", { name: "删除" }), { key: "Escape" });
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(api.deleteEngine).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+    expect(await screen.findByText(`已删除 ${asset.name}。`)).toBeVisible();
+    expect(api.deleteEngine).toHaveBeenCalledWith(asset.id);
+    expect(search).toHaveValue(asset.slug);
+    expect(router.state.location.pathname).toBe("/engines");
+    expect(screen.queryByRole("link", { name: asset.name })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "推理引擎" })).toHaveFocus());
+  });
+  it("moves to the preceding page after deleting the last row of a later page", async () => {
+    const items = Array.from({ length: 51 }, (_, index) => ({ ...asset, id: `engine-${index}`, name: `引擎 ${index}` }));
+    const { typed } = fixture(items);
+    setup(typed);
+    fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "引擎 50的更多操作" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+    expect(await screen.findByRole("link", { name: "引擎 0" })).toBeVisible();
+    expect(screen.getByText("50 个引擎")).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "引擎分页" })).not.toBeInTheDocument();
+  });
+  it("groups secondary actions behind the button and closes the menu on Escape and outside click", async () => {
+    const { typed } = fixture();
+    setup(typed);
+    await screen.findByRole("link", { name: asset.name });
+    const header = within(screen.getByRole("heading", { name: "推理引擎" }).closest("header")!);
+    const trigger = header.getByRole("button", { name: "更多操作" });
+    expect(header.getAllByRole("button")).toEqual([header.getByRole("button", { name: "注册引擎" }), trigger]);
+    const imported = listAction("导入 JSON");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(header.getByRole("group")).toHaveTextContent("导入 JSON导出 JSON刷新列表复检全部已启用引擎");
+    imported.focus();
+    fireEvent.keyDown(imported, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(header.queryByRole("group")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByRole("textbox", { name: "搜索引擎" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+  it("requires an explicit selection to export raw API keys and resets it on reopen", async () => {
+    const { api, typed } = fixture();
+    const createObjectURL = vi.fn(() => "blob:engines");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", class extends URL { static createObjectURL = createObjectURL; static revokeObjectURL = revokeObjectURL; });
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      setup(typed);
+      const trigger = screen.getByRole("button", { name: "更多操作" });
+      for (const includeKeys of [true, false]) {
+        fireEvent.click(listAction("导出 JSON"));
+        const dialog = screen.getByRole("dialog", { name: "导出引擎目录" });
+        const keys = within(dialog).getByRole("checkbox", { name: "包含明文 API Key" });
+        expect(keys).not.toBeChecked();
+        if (includeKeys) {
+          fireEvent.click(keys);
+          expect(within(dialog).getByRole("status")).toHaveTextContent("文件含有明文密钥");
+          expect(api.exportEngineCatalog).not.toHaveBeenCalled();
+        }
+        fireEvent.click(within(dialog).getByRole("button", { name: "下载 JSON" }));
+        await waitFor(() => expect(trigger).toHaveFocus());
+        expect(api.exportEngineCatalog).toHaveBeenLastCalledWith(includeKeys);
+        expect(download.mock.contexts.at(-1)).toHaveProperty("download", "audio-harness-engines.json");
+      }
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:engines");
+    } finally {
+      vi.unstubAllGlobals();
+      download.mockRestore();
+    }
+  });
+  it("shows import conflicts and field locations and refreshes the catalog after success", async () => {
+    const { api, typed } = fixture();
+    api.importEngineCatalog
+      .mockRejectedValueOnce(new ApiError(409, "revision_conflict", "引擎 Slug 重复: migrated-asr"))
+      .mockRejectedValueOnce(new ApiError(422, "engine_import_invalid", "引擎配置不合法", [{ loc: ["body", "engines", 1, "protocol"], msg: "必须使用 grpc 协议" }]));
+    setup(typed);
+    await screen.findByRole("link", { name: asset.name });
+    const trigger = screen.getByRole("button", { name: "更多操作" });
+    fireEvent.click(listAction("导入 JSON"));
+    const dialog = screen.getByRole("dialog", { name: "导入引擎目录" });
+    const picker = within(dialog).getByLabelText("JSON 文件");
+    const submit = within(dialog).getByRole("button", { name: "确认导入" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(picker, { target: { files: [Object.assign(new File([], "bad.json"), { text: async () => "{" })] } });
+    fireEvent.click(submit);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("无法读取 JSON 文件");
+    expect(api.importEngineCatalog).not.toHaveBeenCalled();
+    const file = Object.assign(new File([], "engines.json"), { text: async () => JSON.stringify(transferDocument) });
+    fireEvent.change(picker, { target: { files: [file] } });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("engines.json");
+    expect(api.importEngineCatalog).not.toHaveBeenCalled();
+    fireEvent.click(submit);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("引擎 Slug 重复: migrated-asr");
+    fireEvent.click(submit);
+    expect(await within(dialog).findByText("第 2 项 · protocol · 必须使用 grpc 协议")).toBeVisible();
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.importEngineCatalog).toHaveBeenLastCalledWith(JSON.stringify(transferDocument));
+    expect(screen.getByRole("status")).toHaveTextContent("已导入 1 个引擎。");
+    expect(await screen.findByRole("link", { name: "迁移的 ASR" })).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
   it("lazily reads and searches Responses models", async () => {
     const llm = { ...asset, kind: "llm" as const, api: "responses" as const, protocol: "https" as const, target: "https://example.com/v1", credential_env: "KEY" };
@@ -357,22 +491,12 @@ describe("engine management and diagnostics", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
     await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ api: "ux_speaker_diarization_duplex", protocol: "grpc", target: "localhost:50051" })));
   });
-  it("registers the built-in diarization implementation with its fixed address", async () => {
-    const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
+  it.each(["diarization", "embedding"])("keeps the %s registration form for external services", async (kind) => {
+    const { typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: "diarization" } });
-    fireEvent.change(within(dialog).getByLabelText("接入接口"), { target: { value: "dummy" } });
-    fill(dialog, /^显示名称/, "Built In"); fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
-    await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ api: "dummy_diarize", protocol: "dummy", target: "dummy://diarize" })));
-  });
-  it("registers the built-in clustering implementation with its fixed address", async () => {
-    const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
-    fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: "embedding" } });
-    fireEvent.change(within(dialog).getByLabelText(/^接入接口/), { target: { value: "dummy" } });
-    expect(within(dialog).getByLabelText(/^内置地址/)).toHaveAttribute("readonly");
-    fill(dialog, /^显示名称/, "Dummy Cluster"); fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
-    await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ kind: "embedding", api: "dummy_clustering", protocol: "dummy", target: "dummy://clustering" })));
+    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: kind } });
+    expect(within(dialog).queryByRole("option", { name: /内置单说话人/ })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: /服务地址/ })).toBeEnabled();
   });
   it("validates VAD overrides and preserves unrelated extension data", async () => {
     const { api, typed } = fixture([{ ...asset, kind: "vad", api: "ux_vad" }]); setup(typed); const dialog = await edit();
@@ -394,7 +518,7 @@ describe("engine management and diagnostics", () => {
   });
   it("keeps the old catalog visible and hides counts when refresh fails", async () => {
     const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
-    api.listEngines.mockRejectedValueOnce(new Error("刷新失败")); fireEvent.click(screen.getByRole("button", { name: "刷新列表" }));
+    api.listEngines.mockRejectedValueOnce(new Error("刷新失败")); fireEvent.click(listAction("刷新列表"));
     expect(await screen.findByRole("alert")).toHaveTextContent("统计暂不可用");
     expect(screen.getByRole("link", { name: asset.name })).toBeVisible(); expect(screen.getByRole("button", { name: /^全部/ })).toHaveTextContent("全部—");
   });

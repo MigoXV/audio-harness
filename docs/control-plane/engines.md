@@ -12,9 +12,7 @@ Engine Asset 描述一个可连接的推理服务。Workflow/Agent 发布时会�
 | `llm` | `responses` | `https` | OpenAI-compatible Responses |
 | `tts` | `qwen_tts_duplex` | `grpc` | 双工 TTS |
 | `embedding` | `engine_feature` | `grpc` | 音频向量和说话人聚类 |
-| `embedding` | `dummy_clustering` | `dummy` | 内置单说话人聚类，不连接外部服务 |
 | `diarization` | `ux_speaker_diarization` | `grpc` | 说话人分离 |
-| `diarization` | `dummy_diarize` | `dummy` | 内置单说话人标记，不连接外部服务 |
 
 `kind` 是管理分类，真正决定适配器和工作流能力的是 `api`。创建时应使用匹配组合；发布校验会拒绝能力不匹配的绑定。
 
@@ -24,7 +22,7 @@ Engine Asset 描述一个可连接的推理服务。Workflow/Agent 发布时会�
 | --- | --- |
 | `slug` | 1..100，唯一，小写 kebab-case |
 | `name` | 1..200 |
-| `target` | gRPC 为 `host:port`；Responses 为 HTTP(S) base URL 或以 `/responses` 结尾的 URL；`dummy_diarize` 固定为 `dummy://diarize`；`dummy_clustering` 固定为 `dummy://clustering` |
+| `target` | gRPC 为 `host:port`；Responses 为 HTTP(S) base URL 或以 `/responses` 结尾的 URL |
 | `connect_timeout_seconds` | `> 0`，默认 `10` |
 | `request_timeout_seconds` | 可空；设置时必须 `> 0` |
 | `credential_env` | 环境变量名；仅 Responses 适配器读取 |
@@ -40,6 +38,8 @@ Engine Asset 描述一个可连接的推理服务。Workflow/Agent 发布时会�
 | --- | --- | --- | --- |
 | `GET /api/v1/engines` | `limit/offset/kind/api/enabled/q` | `200 EngineList` | `422` 参数错误 |
 | `POST /api/v1/engines` | `EngineCreate` | `201 EngineRead` | `409` slug 冲突 |
+| `GET /api/v1/engines/export` | 可选 `include_api_keys=true` | `200 EngineTransferDocument`，JSON 附件 | `422` 参数错误 |
+| `POST /api/v1/engines/import` | `EngineTransferDocument` | `201 EngineImportResult` | `409` Slug 重复；`422` 格式或配置错误 |
 | `GET /api/v1/engines/{engine_id}` | 路径 ID | `200 EngineRead` | `404` |
 | `PATCH /api/v1/engines/{engine_id}` | `EnginePatch`，只更新出现字段 | `200 EngineRead` | `404/409/422` |
 | `DELETE /api/v1/engines/{engine_id}` | 无 | `204` | `404/409` 被引用 |
@@ -51,6 +51,8 @@ Engine Asset 描述一个可连接的推理服务。Workflow/Agent 发布时会�
 
 <!-- API: GET /api/v1/engines -->
 <!-- API: POST /api/v1/engines -->
+<!-- API: GET /api/v1/engines/export -->
+<!-- API: POST /api/v1/engines/import -->
 <!-- API: GET /api/v1/engines/{engine_id} -->
 <!-- API: PATCH /api/v1/engines/{engine_id} -->
 <!-- API: DELETE /api/v1/engines/{engine_id} -->
@@ -93,44 +95,39 @@ Responses 引擎示例：
 }
 ```
 
-内置单说话人 diarization 引擎示例：
-
-```json
-{
-  "slug": "dummy-diarize",
-  "name": "内置单说话人",
-  "kind": "diarization",
-  "api": "dummy_diarize",
-  "protocol": "dummy",
-  "target": "dummy://diarize",
-  "enabled": true
-}
-```
-
-内置占位聚类引擎示例：
-
-```json
-{
-  "slug": "dummy-clustering",
-  "name": "内置单说话人聚类",
-  "kind": "embedding",
-  "api": "dummy_clustering",
-  "protocol": "dummy",
-  "target": "dummy://clustering",
-  "enabled": true
-}
-```
-
-该引擎只能绑定 `speaker_clustering` 节点。从首批到后续批次，所有片段的 `speaker_id` 均为 `0`，保留聚类结果的修订号、片段引用和全量快照格式。它不进行真实身份识别，不能用于音频向量提取节点或向量库，也不能配置模型凭据。管理界面可在“音频向量”类型下选择“内置单说话人聚类”。
+内置单说话人分离与聚类在[工作流节点](workflows.md#节点和端口)中配置。
+列表、导出和批量复检只处理外部服务。导入旧目录时会跳过有效的 `dummy_diarize` 和 `dummy_clustering` 条目，
+响应中的 `skipped_builtin` 为跳过的条目数。
 
 ## 探测与模型发现
 
 - gRPC 引擎的基础 `probe` 等待 channel ready；它证明目标可连接，不保证每个业务 RPC 的模型可用。
-- `dummy_diarize` 和 `dummy_clustering` 的探测在进程内立即成功，不进行网络访问。
 - Responses 探测调用 `GET /models`；`/models` 超时映射为 `504 engine_model_discovery_timeout`，上游失败映射为 `502`。
 - `GET .../models` 只对支持模型发现的能力有意义；能力不支持时返回 `409` 和具体错误码。
 - `GET .../voices` 仅支持启用的 `qwen_tts_duplex` 引擎，返回 qwen-tts 的完整预置音色目录和 `serving_mode`。语音智能体只把当前实例可用且支持 Duplex 的音色作为自动候选，但仍允许手工填写。
 - `EngineValidationResultRead.outcome`、`message`、`latency_ms` 应用于界面诊断，不应替代 HTTP 层错误判断。
+
+## 导出和导入引擎目录
+
+引擎列表右上方的「更多操作」（⋯）菜单提供「导入 JSON」和「导出 JSON」。导出包含所有引擎及其启用状态、连接配置和 `details` 等高级参数。导入后由目标实例生成引擎 ID，健康状态从未探测或已停用开始。已有工作流和智能体仍使用各自的绑定。
+
+文件使用 `{"format":"audio-harness.engine-catalog","version":1,"engines":[...]}`。默认导出保留 `credential_env`，省略 `api_key`。仅设置了 API Key 的引擎会生成 `AUDIO_HARNESS_ENGINE_<SLUG>_API_KEY`，其中 Slug 转为大写并将连字符换成下划线。部署时在目标服务进程中给对应变量设置实际的 Key。
+
+勾选「包含明文 API Key」或调用 `GET /api/v1/engines/export?include_api_keys=true` 会导出已保存的 `api_key`，请在受控环境中保存和传输文件。实际环境变量值仍由目标服务环境提供。
+
+早期预览库中的停用 Responses 占位项可能保存为 gRPC。导出会将它转换为 HTTPS 配置，为缺少凭据的占位项补充环境变量名，并保留停用状态。转换仅作用于导出文件。
+
+部署脚本可从源实例下载配置并向目标实例导入：
+
+```bash
+curl --fail --silent --show-error "$SOURCE_URL/api/v1/engines/export" \
+  -o audio-harness-engines.json
+curl --fail --silent --show-error "$TARGET_URL/api/v1/engines/import" \
+  -H 'Content-Type: application/json' \
+  --data-binary @audio-harness-engines.json
+```
+
+导入成功返回 `{"imported": 2}`，示例表示新增了两个引擎。文件内有重复 Slug、与目标目录有同 Slug 或任意条目校验失败时，整批导入取消。校验错误通过 `error.details[].loc` 定位字段，其中 `engines` 后的条目索引从 0 开始。
 
 ## 更新、引用与删除
 
