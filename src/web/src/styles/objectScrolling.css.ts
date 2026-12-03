@@ -1,4 +1,5 @@
 import { globalStyle } from "@vanilla-extract/css";
+import { vars } from "./theme.css";
 
 const desktop = "screen and (min-width: 1101px)";
 
@@ -10,12 +11,15 @@ globalStyle(".object-list-page > .agent-onboarding", { "@media": { [desktop]: { 
 globalStyle(".object-list-panel > .workflow-table", { "@media": { [desktop]: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" } } });
 globalStyle(".object-records", { "@media": { [desktop]: { flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", scrollbarGutter: "stable" } } });
 globalStyle(".object-list-panel .table-header", { "@media": { [desktop]: { overflowY: "hidden", scrollbarGutter: "stable" } } });
+globalStyle(".object-list-page .object-list-panel .workflow-row", {
+  paddingInline: vars.space.x3,
+  "@media": { "screen and (max-width: 700px)": { gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr) 20px" } },
+});
+globalStyle(".object-list-panel .workflow-row > span", { minWidth: 0, overflowWrap: "anywhere" });
+globalStyle(".object-list-panel .object-records:focus-visible, .object-list-panel .object-records > .workflow-row:focus-visible", {
+  outline: `2px solid ${vars.color.focus}`, outlineOffset: -2,
+});
 globalStyle(".voice-agent-create-card > .form-grid", { "@media": { [desktop]: { flex: 1, minHeight: 0, alignContent: "start", overflowY: "auto", overscrollBehavior: "contain" } } });
-// 创建时当前对象为表单；取消后恢复列表，避免两者争抢视口高度。
-globalStyle(".object-list-page > .create-workflow-panel", { "@media": { [desktop]: { flex: 1, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" } } });
-globalStyle(".object-list-page:has(> .create-workflow-panel) > .object-list-panel", { "@media": { [desktop]: { display: "none" } } });
-globalStyle(".create-workflow-panel > .panel-heading, .create-workflow-panel > .panel-actions", { flexShrink: 0 });
-globalStyle(".object-list-page > .create-workflow-panel > .form-grid", { "@media": { [desktop]: { flex: 1, minHeight: 0, alignContent: "start", overflowY: "auto", overscrollBehavior: "contain" } } });
 
 // 工作流非构建阶段也必须允许网格和内容主体缩小到视口内。
 globalStyle(".workflow-sidebar-page:not(.workflow-building):not(.agent-workspace)", { "@media": { [desktop]: { height: "calc(100dvh - 64px)", minHeight: 0, overflow: "hidden" } } });
@@ -27,6 +31,37 @@ globalStyle(".workflow-sidebar-page:not(.workflow-building):not(.agent-workspace
 globalStyle(".workflow-detail-content.object-history-content", { "@media": { [desktop]: { display: "flex", flexDirection: "column", overflow: "hidden" } } });
 globalStyle(".object-history-content > .object-history-panel", { "@media": { [desktop]: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" } } });
 globalStyle(".object-history-panel > .panel-heading", { flexShrink: 0 });
+
+const themedScrollers = ":is(html, .ec-table-scroll, .ec-console.ec-detail, .ec-service-scroll, .ec-drawer-body, .ec-confirm, .object-list-panel :is(.object-records, .table-header), .workflow-section-page :is(.workflow-overview-body, .workflow-access-flat, .workflow-detail-content, .workbench-sidebar-body, .object-records))";
+const themedScrollbars = "screen and (forced-colors: none)";
+
+// 支持滚动条伪元素时用它控制尺寸和箭头，其余浏览器用标准属性。
+globalStyle(themedScrollers, {
+  "@media": { [themedScrollbars]: {
+    "@supports": { "not selector(::-webkit-scrollbar)": {
+      scrollbarWidth: "thin",
+      scrollbarColor: `${vars.color.textTertiary} transparent`,
+    } },
+  } },
+});
+globalStyle(`${themedScrollers}::-webkit-scrollbar`, {
+  "@media": { [themedScrollbars]: { width: 8, height: 8 } },
+});
+globalStyle(`${themedScrollers}::-webkit-scrollbar-track, ${themedScrollers}::-webkit-scrollbar-corner`, {
+  "@media": { [themedScrollbars]: { backgroundColor: "transparent" } },
+});
+globalStyle(`${themedScrollers}::-webkit-scrollbar-thumb`, {
+  "@media": { [themedScrollbars]: {
+    backgroundColor: vars.color.textTertiary, border: "1px solid transparent", backgroundClip: "padding-box", borderRadius: vars.radius.pill,
+  } },
+});
+globalStyle(`${themedScrollers}::-webkit-scrollbar-thumb:hover, ${themedScrollers}::-webkit-scrollbar-thumb:active`, {
+  "@media": { [themedScrollbars]: { backgroundColor: vars.color.textMuted } },
+});
+globalStyle(`${themedScrollers}::-webkit-scrollbar-button`, {
+  "@media": { [themedScrollbars]: { display: "none" } },
+});
+
 globalStyle(".workflow-building .workflow-stage .workflow-canvas", { "@media": { [desktop]: { minHeight: 0 } } });
 globalStyle(".workflow-toolbar, .workflow-stage > .workflow-canvas-summary, .workflow-stage > .workflow-type-legend", { flexShrink: 0 });
 

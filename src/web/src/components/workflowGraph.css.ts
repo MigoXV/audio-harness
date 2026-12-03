@@ -1,4 +1,4 @@
-import { globalStyle } from "@vanilla-extract/css";
+import { createVar, globalStyle } from "@vanilla-extract/css";
 import { vars } from "../styles/theme.css";
 
 // 新版工作流节点与智能体图的独立展示边界。
@@ -8,6 +8,17 @@ globalStyle(".workflow-graph-node.selected", { borderColor: vars.color.text, box
 globalStyle('[data-theme="abyssus"] .workflow-graph-node', { borderColor: vars.color.accentSoft });
 globalStyle('[data-theme="abyssus"] .workflow-graph-node.selected', { borderColor: vars.color.focus, boxShadow: `0 0 0 .5px ${vars.color.focus}`, background: vars.color.selected });
 globalStyle(".workflow-graph-node.state-invalid", { borderColor: vars.color.danger });
+
+const canvasBackground = createVar();
+const nodeBorder = createVar();
+const nodeHoverBorder = createVar();
+const workCanvas = ".workflow-stage .workflow-canvas";
+const workNode = ".workflow-builder .workflow-canvas .workflow-graph-node";
+globalStyle('[data-theme="vallum"] .workflow-building.desktop-build-page ' + workCanvas, { vars: { [canvasBackground]: vars.color.surfaceMuted } });
+globalStyle('[data-theme="abyssus"] ' + workCanvas, { vars: { [nodeBorder]: vars.color.accentMuted, [nodeHoverBorder]: vars.color.textTertiary } });
+globalStyle(workNode, { background: canvasBackground, borderColor: nodeBorder, borderRadius: 9, boxShadow: "none" });
+globalStyle(workNode + ":hover", { borderColor: nodeHoverBorder });
+globalStyle(workNode + ".selected", { borderColor: vars.color.focus, boxShadow: `inset 0 0 0 1px ${vars.color.focus}` });
 globalStyle(".workflow-node-header", { display: "flex", alignItems: "center", gap: 8, minHeight: 22, marginBottom: 6 });
 globalStyle(".workflow-node-title", { minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 16, lineHeight: "22px", fontWeight: 500 });
 globalStyle(".workflow-node-icon", { width: 20, height: 20, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent" });
@@ -61,7 +72,10 @@ globalStyle(".workflow-toolbar .builder-detail-navigation a span", { display: "n
 globalStyle(".workflow-toolbar-actions", { marginLeft: "auto", display: "flex", gap: 16, alignItems: "center" });
 globalStyle(".workflow-toolbar-actions .text-button", { minHeight: 36, whiteSpace: "nowrap", fontSize: 13, color: vars.color.text, textDecoration: "none", fontWeight: 400 });
 globalStyle(".workflow-toolbar-actions .primary-button", { textDecoration: "none", minHeight: 40 });
-globalStyle(".workflow-stage .workflow-canvas", { flex: 1, minHeight: 440, height: "auto", border: 0, borderRadius: 0, background: vars.color.canvas });
+globalStyle(workCanvas, {
+  flex: 1, minHeight: 440, height: "auto", border: 0, borderRadius: 0, background: canvasBackground,
+  vars: { [canvasBackground]: vars.color.canvas, [nodeBorder]: vars.color.textTertiary, [nodeHoverBorder]: vars.color.textMuted },
+});
 globalStyle(".workflow-canvas-summary", { color: vars.color.textMuted, fontSize: 11, margin: "0 24px" });
 globalStyle(".workflow-view-controls", { display: "flex", alignItems: "center", gap: 12, padding: "4px 8px", background: vars.color.surface, borderRadius: vars.radius.sm, margin: 24 });
 globalStyle(".workflow-view-controls span", { color: vars.color.textMuted, fontSize: 11, minWidth: 32, textAlign: "center" });
@@ -93,6 +107,65 @@ globalStyle(".workflow-template-dialog .audio-catalog-content", { marginTop: 16 
 globalStyle(".workflow-template-dialog .audio-catalog-content > p", { display: "none" });
 globalStyle(".workflow-template-dialog .audio-catalog-content > button", { padding: "12px 0", margin: 0, border: 0, borderBottom: `1px solid ${vars.color.line}`, borderRadius: 0 });
 globalStyle(".workflow-template-dialog .audio-catalog-content strong", { fontWeight: 500 });
+
+globalStyle(".workflow-node-setup", {
+  display: "flex",
+  flexDirection: "column",
+  width: "90%",
+  maxWidth: 560,
+  maxHeight: "94%",
+  minHeight: 0,
+  padding: vars.space.x6,
+  border: `1px solid ${vars.color.lineStrong}`,
+  borderRadius: vars.radius.md,
+  color: vars.color.text,
+  background: vars.color.surface,
+  boxShadow: vars.shadow.floating,
+  pointerEvents: "auto",
+});
+globalStyle(".workflow-node-setup-modal", {
+  position: "fixed", zIndex: 51, top: "50%", left: "50%", transform: "translate(-50%, -50%)",
+  width: "calc(100vw - 32px)", maxHeight: "90dvh", padding: vars.space.x4,
+});
+globalStyle(".workflow-node-setup > header", {
+  display: "flex", alignItems: "center", gap: vars.space.x3, flexShrink: 0,
+  paddingBottom: vars.space.x4, borderBottom: `1px solid ${vars.color.line}`,
+});
+globalStyle(".workflow-node-setup > header h2", {
+  flex: 1, minWidth: 0, margin: 0, fontSize: 18, fontWeight: vars.weight.heading, overflowWrap: "anywhere",
+});
+globalStyle(".workflow-node-setup > header .icon-button", { flexShrink: 0, display: "grid", placeItems: "center" });
+globalStyle(".workflow-node-setup form", { display: "flex", flexDirection: "column", minHeight: 0 });
+globalStyle(".workflow-node-setup-body", {
+  display: "grid", alignContent: "start", gap: vars.space.x4, padding: "16px 4px", minHeight: 0,
+  marginInline: -4, overflowY: "auto", overscrollBehaviorY: "contain", scrollbarGutter: "stable",
+});
+globalStyle(".workflow-node-setup-body section", { display: "grid", gap: vars.space.x4 });
+globalStyle(".workflow-node-setup:not(.workflow-node-setup-modal) .workflow-node-setup-body, .workflow-node-setup:not(.workflow-node-setup-modal) .workflow-node-setup-body section", {
+  gridTemplateColumns: "repeat(2, minmax(0, 1fr))", columnGap: vars.space.x6,
+});
+globalStyle(".workflow-node-setup-body > :not(.workflow-number-setting), .workflow-node-setup-body section > :not(.workflow-number-setting)", {
+  gridColumn: "1 / -1",
+});
+globalStyle(".workflow-node-setup-body h3", { margin: 0, fontSize: 14 });
+globalStyle(".workflow-node-setup-body p", { margin: 0, fontSize: 13 });
+globalStyle(".workflow-node-setup-body .inspector-state", { display: "grid", gap: 4, overflowWrap: "anywhere" });
+globalStyle(".workflow-node-setup-body label", { fontWeight: 500 });
+globalStyle(".workflow-node-setup-body input[type='number']", { maxWidth: 176 });
+globalStyle(".workflow-node-setup-body .switch-control", {
+  display: "grid", gridTemplateColumns: "17px minmax(0, 1fr)", alignItems: "center",
+});
+globalStyle(".workflow-node-setup-body .switch-control small", { gridColumn: 2 });
+globalStyle(".workflow-node-setup-error", {
+  flexShrink: 0, borderLeft: `2px solid ${vars.color.danger}`, paddingInlineStart: vars.space.x2,
+  margin: "4px 0 12px", fontSize: 13,
+});
+globalStyle(".workflow-node-setup .panel-actions", {
+  flexShrink: 0, justifyContent: "flex-end", flexWrap: "wrap", gap: vars.space.x2,
+  padding: "12px 0 0",
+});
+globalStyle(".workflow-node-setup .panel-actions .text-button", { minHeight: 40, marginInlineEnd: "auto" });
+
 globalStyle(".workflow-save-bar", { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 32 });
 globalStyle(".workflow-save-status", { display: "flex", alignItems: "center", gap: 6, color: vars.color.textMuted, fontSize: 12, fontWeight: 400 });
 globalStyle(".workflow-save-status i", { width: 6, height: 6, flexShrink: 0, borderRadius: "50%", background: vars.color.success });
@@ -102,7 +175,6 @@ globalStyle(".workflow-save-bar button", { minHeight: 32, flexShrink: 0, color: 
 globalStyle(".workflow-builder .builder-workflow-summary small", { fontSize: "inherit" });
 globalStyle(".workflow-node-library .workflow-template-trigger", { width: "auto", flexShrink: 0, gap: 0, padding: "4px 0 4px 4px", fontSize: 12, color: vars.color.textMuted });
 globalStyle(".workflow-node-library > header, .workflow-library-search", { flexShrink: 0 });
-globalStyle(".workflow-ui-icon", { display: "inline-block", flexShrink: 0, background: "currentColor", maskRepeat: "no-repeat", maskPosition: "center" });
 globalStyle(".workflow-library-search > .workflow-ui-icon", { position: "absolute", left: 10, top: 10, color: vars.color.textMuted, pointerEvents: "none" });
 globalStyle(".workflow-library-search input", { paddingLeft: 34 });
 globalStyle(".workflow-library-search kbd", { display: "flex", alignItems: "center", justifyContent: "center", width: 18, height: 20, right: 8, top: 8, background: vars.color.surfaceMuted, borderRadius: 4 });
@@ -140,5 +212,5 @@ globalStyle(".workflow-inspector-ports li > div", { minWidth: 0, padding: "2px 0
 globalStyle(".workflow-inspector-ports li span:not(.workflow-port-marker)", { fontSize: 13, lineHeight: "20px" });
 globalStyle(".workflow-inspector-ports li small", { color: vars.color.textMuted, fontSize: 12, lineHeight: "18px", overflowWrap: "anywhere" });
 globalStyle(".workflow-builder .workflow-inspector .inspector-delete", { marginTop: 24, fontSize: 12, color: vars.color.danger });
-globalStyle(".workflow-inspector .engine-quick-view-trigger", { display: "block", marginTop: 12, fontSize: 12 });
+globalStyle(".workflow-inspector .engine-detail-link", { display: "block", marginTop: 12, fontSize: 12 });
 globalStyle(".workflow-add-output", { display: "inline-flex", alignItems: "center", gap: 8, marginTop: 8, minHeight: 32, fontSize: 12 });

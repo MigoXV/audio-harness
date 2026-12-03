@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { VoiceAgentDefinition } from "../api/types";
 import type { VoiceAgentWorkflowInterface } from "../features/voiceAgents/useVoiceAgentWorkflowInterface";
+import { workflowHref } from "../features/workflows/workflowLocation";
 
 const TEMPLATES = [
   {
@@ -67,6 +68,6 @@ export function SpeakerContextFields({
       </section>
     </>}
     {workflowInterface.error && <div className="inline-error">{workflowInterface.error}</div>}
-    {definition.audio_workflow_id && <Link className="secondary-button" to={`/audio-workflows/${encodeURIComponent(definition.audio_workflow_id)}/build`}>打开语音工作流</Link>}
+    {definition.audio_workflow_id && <Link className="secondary-button" to={workflowHref(definition.audio_workflow_id, "build")}>打开语音工作流</Link>}
   </section>;
 }

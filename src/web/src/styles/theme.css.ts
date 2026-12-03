@@ -4,7 +4,7 @@ import tokens from "./av.tokens.json";
 export const vars = createThemeContract({
   color: {
     canvas: null, quietSurface: null, surface: null, surfaceMuted: null, text: null, textMuted: null, textFaint: null,
-    line: null, lineStrong: null, accent: null, accentHover: null, accentSoft: null,
+    line: null, lineStrong: null, accent: null, accentHover: null, accentSoft: null, accentMuted: null, textTertiary: null,
     success: null, successSoft: null, warning: null, warningSoft: null, danger: null, dangerSoft: null,
     overlay: null, inverse: null,
     selected: null, hover: null, focus: null, primaryBg: null, primaryText: null,
@@ -35,6 +35,7 @@ for (const theme of ["vallum", "abyssus"] as const) {
     color: {
       canvas: color("bgPrimary"), quietSurface: theme === "vallum" ? color("bgPrimary") : color("surfaceSubtle"), surface: color("surface"), surfaceMuted: color("surfaceSubtle"),
       text: color("textPrimary"), textMuted: color("textSecondary"), textFaint: color("textSecondary"),
+      textTertiary: color("textTertiary"), accentMuted: color("accentMuted"),
       line: color("border"), lineStrong: color("borderStrong"), accent: color("accentStrong"),
       accentHover: color("accentStrong"), accentSoft: color("selected"), selected: color("selected"),
       hover: color("hover"), focus: color("focus"),

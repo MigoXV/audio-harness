@@ -1,52 +1,102 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { AudioHarnessApi, EngineAsset, EngineKind, EngineWritePayload } from "../api/types";
 import { errorMessage } from "../api/client";
 import { EngineEditor } from "../features/engines/EngineEditor";
 import { EngineDetails, EngineLifecycleDialog } from "../features/engines/EngineDetails";
-import { checkDateLabel, healthGroup, healthLabels, kindMeta, kinds, readCatalog, statusLabel } from "../features/engines/model";
-import type { HealthFilter } from "../features/engines/model";
+import { engineDetailHref } from "../features/engines/engineLocation";
+import { checkDateLabel, healthGroup, healthLabels, kindMeta, readCatalog, statusLabel } from "../features/engines/model";
+import type { HealthFilter, ProbeIssue } from "../features/engines/model";
 import "../features/engines/console.css";
 
 interface Props { api: AudioHarnessApi; refreshVersion: number; }
+interface EngineListSnapshot {
+  query: string;
+  kind: EngineKind | "all";
+  health: HealthFilter;
+  sort: string;
+  page: number;
+  scrollTop: number;
+  capabilityScroll: number;
+  trigger?: string;
+}
 const EMPTY: EngineAsset[] = [];
 const catalogKey = ["engine-console-list"];
+type ProbeState = "checking" | ProbeIssue;
+const probeReadFailure = { label: "检测结果读取失败", reason: "检测已结束，未能读取最新结果。" };
+const capabilityTabs: ReadonlyArray<{ kind: EngineKind | "all"; shortLabel?: string }> = [
+  { kind: "all" }, { kind: "vad", shortLabel: "VAD" }, { kind: "asr", shortLabel: "ASR" },
+  { kind: "llm", shortLabel: "LLM" }, { kind: "tts", shortLabel: "TTS" }, { kind: "embedding" }, { kind: "denoise" },
+];
+const compactKinds: Partial<Record<EngineKind, string>> = { asr: "ASR", vad: "VAD", llm: "Responses", tts: "TTS", embedding: "音频向量" };
 
 export function EngineConsolePage({ api, refreshVersion }: Props) {
+  const { engineId } = useParams();
+  const { search, state } = useLocation();
+  const listSnapshot = (state as { engineList?: EngineListSnapshot } | null)?.engineList;
+  const navigate = useNavigate();
   const client = useQueryClient();
-  const catalog = useQuery({ queryKey: catalogKey, queryFn: ({ signal }) => readCatalog(api, signal), retry: false, placeholderData: previous => previous });
+  const catalog = useQuery({ queryKey: catalogKey, queryFn: ({ signal }) => readCatalog(api, signal), enabled: !engineId, retry: false });
   const refetchCatalog = catalog.refetch;
   const previousRefresh = useRef(refreshVersion);
   useEffect(() => {
     if (previousRefresh.current === refreshVersion) return;
     previousRefresh.current = refreshVersion;
-    void refetchCatalog();
-  }, [refreshVersion, refetchCatalog]);
+    if (engineId) void client.invalidateQueries({ queryKey: ["engine-console-detail", engineId] });
+    else void refetchCatalog();
+  }, [client, engineId, refreshVersion, refetchCatalog]);
   const items = catalog.data ?? EMPTY;
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<EngineKind | "all">("all");
-  const [health, setHealth] = useState<HealthFilter>("all");
-  const [sort, setSort] = useState("attention");
-  const [page, setPage] = useState(1);
-  const [selectedTab, setSelectedTab] = useState<"diagnosis" | "references">("diagnosis");
-  const [selected, setSelected] = useState<EngineAsset | null>(null);
+  const [query, setQuery] = useState(listSnapshot?.query ?? "");
+  const [kind, setKind] = useState<EngineKind | "all">(listSnapshot?.kind ?? "all");
+  const [health, setHealth] = useState<HealthFilter>(listSnapshot?.health ?? "all");
+  const [sort, setSort] = useState(listSnapshot?.sort ?? "attention");
+  const [page, setPage] = useState(listSnapshot?.page ?? 1);
   const [editing, setEditing] = useState<EngineAsset | "new" | null>(null);
   const [lifecycle, setLifecycle] = useState<{ engine: EngineAsset; action: "disable" | "delete" } | null>(null);
   const [pending, setPending] = useState<Set<string>>(() => new Set());
   const locks = useRef(new Set<string>());
   const batchLock = useRef(false);
   const [batch, setBatch] = useState(false);
+  const [probes, setProbes] = useState<Record<string, ProbeState>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const origin = useRef<HTMLElement | null>(null);
   const editorOrigin = useRef<HTMLElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const capabilityBar = useRef<HTMLDivElement>(null);
+  const tableScroll = useRef<HTMLDivElement>(null);
+  const restoreList = useRef<EngineListSnapshot | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (engineId) { restoreList.current = listSnapshot; return; }
+    const snapshot = restoreList.current;
+    if (!snapshot || !catalog.data) return;
+    restoreList.current = undefined;
+    if (tableScroll.current) tableScroll.current.scrollTop = snapshot.scrollTop;
+    if (capabilityBar.current) capabilityBar.current.scrollLeft = snapshot.capabilityScroll;
+    const target = Array.from(tableScroll.current?.querySelectorAll("a") ?? []).find(link => link.getAttribute("href") === snapshot.trigger);
+    (target ?? headingRef.current)?.focus({ preventScroll: true });
+  }, [catalog.data, engineId, listSnapshot]);
   const upsert = useCallback((item: EngineAsset) => {
     client.setQueryData<EngineAsset[]>(catalogKey, previous => {
-      const current = previous ?? [];
-      return current.some(value => value.id === item.id) ? current.map(value => value.id === item.id ? item : value) : [...current, item];
+      return previous?.some(value => value.id === item.id) ? previous.map(value => value.id === item.id ? item : value) : previous && [...previous, item];
     });
   }, [client]);
+  const openDetails = (href: string, trigger?: string) => {
+    const snapshot: EngineListSnapshot = {
+      query, kind, health, sort, page, scrollTop: tableScroll.current?.scrollTop ?? 0,
+      capabilityScroll: capabilityBar.current?.scrollLeft ?? 0, trigger,
+    };
+    void navigate(href, { state: { engineList: snapshot } });
+  };
+  const followDetail = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    openDetails(href, href);
+  };
+  const returnToList = () => {
+    if (listSnapshot) void navigate(-1);
+    else void navigate("/engines", { replace: true });
+  };
   const persist = (item: EngineAsset) => { upsert(item); client.setQueryData(["engine-console-detail", item.id], item); };
   const run = async <T,>(id: string, job: () => Promise<T>): Promise<T> => {
     if (batchLock.current || locks.current.has(id)) throw new Error("该引擎正在处理，请稍后再试。");
@@ -58,32 +108,80 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     }
     finally { locks.current.delete(id); setPending(new Set(locks.current)); }
   };
+  const updateProbes = (ids: Iterable<string>, resolve: (id: string) => ProbeState | undefined) => {
+    setProbes(current => {
+      const next = { ...current };
+      for (const id of ids) {
+        const state = resolve(id);
+        if (state) next[id] = state;
+        else delete next[id];
+      }
+      return next;
+    });
+  };
   const probe = async (item: EngineAsset) => {
+    if (batchLock.current || locks.current.has(item.id)) return;
+    const ids = [item.id];
+    let issue: ProbeIssue | undefined;
+    updateProbes(ids, () => "checking");
     try {
       await run(item.id, async () => {
-        setMessages(current => ({ ...current, [item.id]: "正在复检…" }));
         const result = await api.probeEngine(item.id);
-        const outcome = result.outcome === "passed" ? "复检通过" : result.outcome === "stale" ? "配置已变更，探测结果未写入" : "复检未通过";
-        setMessages(current => ({ ...current, [item.id]: `${outcome}${result.message ? `：${result.message}` : ""}` }));
-        try { await client.cancelQueries({ queryKey: ["engine-console-detail", item.id], exact: true }); persist(await api.getEngine(item.id)); }
-        catch (reason) { setMessages(current => ({ ...current, [item.id]: `${outcome}；最新信息读取失败，以下为旧信息。${errorMessage(reason)}` })); }
+        if (result.outcome === "stale") issue = { label: "配置已变更", reason: result.message ?? "检测期间配置已变更，结果未写入。" };
+        try {
+          const latest = await api.getEngine(item.id);
+          await Promise.all([
+            client.cancelQueries({ queryKey: catalogKey, exact: true }),
+            client.cancelQueries({ queryKey: ["engine-console-detail", item.id], exact: true }),
+          ]);
+          persist(latest);
+        } catch (reason) {
+          issue ??= { ...probeReadFailure, reason: errorMessage(reason, probeReadFailure.reason) };
+        }
       });
-    } catch (reason) { setMessages(current => ({ ...current, [item.id]: errorMessage(reason, "引擎复检请求失败，请重试。") })); }
+    } catch (reason) {
+      issue = { label: "检测请求失败", reason: errorMessage(reason, "引擎复检请求失败，请重试。") };
+    } finally {
+      updateProbes(ids, () => issue);
+    }
   };
   const probeAll = async () => {
     if (batchLock.current || locks.current.size) return;
+    const ids = new Set(items.filter(item => item.enabled).map(item => item.id));
+    if (!ids.size) return;
+    const issues = new Map<string, ProbeIssue>();
     batchLock.current = true; setBatch(true); setNotice(null);
+    updateProbes(ids, () => "checking");
     try {
       await client.cancelQueries({ queryKey: catalogKey, exact: true });
-      const result = await api.validateEngines();
-      const count = (outcome: string) => result.results.filter(value => value.outcome === outcome).length;
-      const summary = `全部复检完成：通过 ${count("passed")}，失败 ${count("failed")}，配置变更 ${count("stale")}。`;
-      setMessages(current => ({ ...current, ...Object.fromEntries(result.results.map(value => [value.engine_id, `${value.outcome === "passed" ? "复检通过" : value.outcome === "stale" ? "配置已变更，探测结果未写入" : "复检未通过"}${value.message ? `：${value.message}` : ""}`])) }));
-      const refreshed = await catalog.refetch();
-      setNotice(refreshed.isError ? `${summary}最新目录读取失败，当前显示旧信息，请刷新列表。` : summary);
-      if (!refreshed.isError) await client.invalidateQueries({ queryKey: ["engine-console-detail"] });
-    } catch (reason) { setNotice(errorMessage(reason, "全部复检请求失败，请重试。")); }
-    finally { batchLock.current = false; setBatch(false); }
+      const { results } = await api.validateEngines();
+      const resultIds = new Set(results.map(result => result.engine_id));
+      for (const result of results) {
+        ids.add(result.engine_id);
+        if (result.outcome === "stale") issues.set(result.engine_id, { label: "配置已变更", reason: result.message ?? "检测期间配置已变更，结果未写入。" });
+      }
+      if (resultIds.size) {
+        try {
+          const latest = await readCatalog(api, new AbortController().signal);
+          const updates = new Map(latest.filter(item => resultIds.has(item.id)).map(item => [item.id, item]));
+          await Promise.all([
+            client.cancelQueries({ queryKey: catalogKey, exact: true }),
+            client.cancelQueries({ queryKey: ["engine-console-detail"] }),
+          ]);
+          client.setQueryData<EngineAsset[]>(catalogKey, previous => previous?.map(item => updates.get(item.id) ?? item));
+          for (const [id, item] of updates) client.setQueryData(["engine-console-detail", id], item);
+          for (const id of resultIds) if (!updates.has(id) && !issues.has(id)) issues.set(id, probeReadFailure);
+        } catch (reason) {
+          for (const id of resultIds) if (!issues.has(id)) issues.set(id, { ...probeReadFailure, reason: errorMessage(reason, probeReadFailure.reason) });
+        }
+      }
+    } catch (reason) {
+      for (const id of ids) issues.set(id, { label: "检测请求失败", reason: errorMessage(reason, "全部复检请求失败，请重试。") });
+    } finally {
+      updateProbes(ids, id => issues.get(id));
+      batchLock.current = false;
+      setBatch(false);
+    }
   };
   const save = (payload: EngineWritePayload | Partial<EngineWritePayload>) => run(editing && editing !== "new" ? editing.id : "new", async () => {
     const item = editing && editing !== "new" ? await api.updateEngine(editing.id, payload) : await api.createEngine(payload as EngineWritePayload);
@@ -91,7 +189,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     if (editing === "new") void client.invalidateQueries({ queryKey: catalogKey, exact: true });
     return item;
   });
-  const restoreFocus = (target = origin.current) => {
+  const restoreFocus = (target: HTMLElement | null) => {
     requestAnimationFrame(() => {
       // A quick follow-up action may already have moved focus or opened another drawer.
       const active = document.activeElement;
@@ -104,7 +202,6 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
       } else headingRef.current?.focus();
     });
   };
-  const remember = () => { origin.current = document.activeElement as HTMLElement; };
   const openEdit = (item: EngineAsset) => { editorOrigin.current = document.activeElement as HTMLElement; setEditing(item); };
   const changeLifecycle = async (item: EngineAsset, action: "enable" | "disable" | "delete") => {
     if (action !== "enable") { setLifecycle({ engine: item, action }); return; }
@@ -118,7 +215,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
         await api.deleteEngine(lifecycle.engine.id);
         client.setQueryData<EngineAsset[]>(catalogKey, previous => previous?.filter(value => value.id !== lifecycle.engine.id));
         client.removeQueries({ queryKey: ["engine-console-detail", lifecycle.engine.id], exact: true });
-        setSelected(null); setNotice(`已删除 ${lifecycle.engine.name}。`);
+        returnToList(); setNotice(`已删除 ${lifecycle.engine.name}。`);
       } else { persist(await api.updateEngine(lifecycle.engine.id, { enabled: false })); setMessages(current => ({ ...current, [lifecycle.engine.id]: "引擎已停用。" })); }
       setLifecycle(null);
     });
@@ -134,28 +231,87 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const pages = Math.max(1, Math.ceil(filtered.length / 50));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * 50, currentPage * 50);
-  const clear = () => { setQuery(""); setKind("all"); setHealth("all"); setPage(1); };
+  const resetFilters = (status: HealthFilter) => {
+    setQuery(""); setKind("all"); setHealth(status); setPage(1);
+    if (capabilityBar.current) capabilityBar.current.scrollLeft = 0;
+  };
+  const clear = () => resetFilters("all");
+  const counts = useMemo(() => {
+    const byKind: Partial<Record<EngineKind, number>> = {};
+    let unhealthy = 0;
+    for (const item of items) {
+      byKind[item.kind] = (byKind[item.kind] ?? 0) + 1;
+      if (healthGroup(item) === "unhealthy") unhealthy += 1;
+    }
+    return { byKind, unhealthy };
+  }, [items]);
   const countsReady = Boolean(catalog.data) && !catalog.isError && !catalog.isPlaceholderData;
-  const selectedItem = selected ? items.find(item => item.id === selected.id) ?? selected : null;
-  return <main className="workspace-page ec-console">
-    {!selectedItem && <><header className="page-heading"><div><h1 ref={headingRef} tabIndex={-1}>推理引擎</h1><p>接入服务实例，验证可用性并查看资源与引用。</p></div><div className="ec-page-actions"><button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => void catalog.refetch()}>{catalog.isFetching && catalog.data ? "刷新中…" : "刷新列表"}</button><button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0 || !items.some(item => item.enabled)} onClick={() => void probeAll()}>{batch ? "全部复检中…" : "复检全部已启用引擎"}</button><button className="primary-button" disabled={batch || catalog.isFetching} onClick={() => { remember(); editorOrigin.current = origin.current; setEditing("new"); }}>注册引擎</button></div></header>
+  const initialTab = new URLSearchParams(search).get("tab") === "references" ? "references" : "diagnosis";
+  const activeProbe = engineId ? probes[engineId] : undefined;
+  return <main className={`workspace-page ec-console${engineId ? " ec-detail" : " ec-list"}`}>
+    {!engineId && <><header className="page-heading"><div><h1 ref={headingRef} tabIndex={-1}>推理引擎</h1></div><div className="ec-page-actions"><button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => void catalog.refetch()}>{catalog.isFetching && catalog.data ? "刷新中…" : "刷新列表"}</button><button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0 || !items.some(item => item.enabled)} onClick={() => void probeAll()}>{batch ? "全部复检中…" : "复检全部已启用引擎"}</button><button className="primary-button" disabled={batch || catalog.isFetching} onClick={() => { editorOrigin.current = document.activeElement as HTMLElement; setEditing("new"); }}>注册引擎</button></div></header>
     {catalog.isError && <div className="alert alert-error" role="alert">{errorMessage(catalog.error, "引擎列表读取失败。")}{catalog.data && <p>当前显示上次读取的目录，统计暂不可用。</p>}<button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => void catalog.refetch()}>重新加载</button></div>}
-    {notice && <p className="ec-operation-message" role="status">{notice}</p>}{batch && <p role="status">正在复检全部已启用引擎，完成后更新诊断结果…</p>}
-    <section className="ec-health" aria-label="引擎健康筛选">{(Object.keys(healthLabels) as HealthFilter[]).map(value => {
-      const count = countsReady ? value === "all" ? items.length : items.filter(item => healthGroup(item) === value).length : null;
-      const needsAttention = value === "unhealthy" && count !== null && count > 0;
-      return <button key={value} className={needsAttention ? "ec-health-attention" : undefined} aria-pressed={health === value} onClick={() => { setHealth(value); setPage(1); }}>{needsAttention && <span className="ec-health-icon" aria-hidden="true">⚠</span>}<span>{healthLabels[value]}</span><strong>{count ?? "—"}</strong></button>;
-    })}</section>
-    <section className="ec-filters" aria-label="引擎筛选"><label><span className="ec-visually-hidden">搜索引擎</span><input value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="搜索名称、Slug 或地址" /></label><label><span className="ec-visually-hidden">能力类型</span><select value={kind} onChange={event => { setKind(event.target.value as EngineKind | "all"); setPage(1); }}><option value="all">全部能力</option>{kinds.map(value => <option key={value} value={value}>{kindMeta[value].label}</option>)}</select></label><label><span className="ec-visually-hidden">排序</span><select value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}><option value="attention">异常优先</option><option value="created">创建顺序</option><option value="name">名称</option><option value="updated">最近更新</option></select></label>{(query || kind !== "all" || health !== "all") && <button className="text-button ec-clear-filters" onClick={clear}>清空筛选</button>}{catalog.data && <p className="ec-result-count">{countsReady ? `${filtered.length} 个引擎${pages > 1 ? ` · 第 ${currentPage} / ${pages} 页` : ""}` : "上次读取的引擎目录"}{catalog.isFetching && " · 正在刷新"}</p>}</section>
+    {notice && <p className="ec-operation-message" role="status">{notice}</p>}
+    <div className="ec-capabilities">
+      <div ref={capabilityBar} className="ec-capability-tabs" role="group" aria-label="引擎能力">
+        {capabilityTabs.map(({ kind: value, shortLabel }) => {
+          const label = value === "all" ? "全部" : kindMeta[value].label;
+          const count = value === "all" ? items.length : counts.byKind[value] ?? 0;
+          return <button key={value} type="button" aria-pressed={kind === value} onClick={() => { setKind(value); setPage(1); }}>
+            {value !== "all" && <span className={`ec-kind-icon ec-icon-${value}`} aria-hidden="true" />}
+            <span className={shortLabel ? "ec-capability-long" : undefined}>{label}</span>
+            {shortLabel && <span className="ec-capability-short">{shortLabel}</span>}
+            <strong>{countsReady ? count : "—"}</strong>
+          </button>;
+        })}
+      </div>
+      {countsReady && counts.unhealthy > 0 && <button type="button" className="text-button ec-unhealthy-shortcut"
+        onClick={() => resetFilters("unhealthy")}>{counts.unhealthy} 个异常引擎 <span aria-hidden="true">→</span></button>}
+    </div>
+    <section className="ec-filters" aria-label="引擎筛选">
+      <label><span className="ec-visually-hidden">搜索引擎</span><input value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="搜索名称、Slug 或地址" /></label>
+      <label><span className="ec-visually-hidden">引擎状态</span><select value={health} onChange={event => { setHealth(event.target.value as HealthFilter); setPage(1); }}>
+        {Object.entries(healthLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <label><span className="ec-visually-hidden">排序</span><select value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}><option value="attention">异常优先</option><option value="created">创建顺序</option><option value="name">名称</option><option value="updated">最近更新</option></select></label>
+      {(query || kind !== "all" || health !== "all") && <button className="text-button ec-clear-filters" onClick={clear}>清空筛选</button>}
+      {catalog.data && <p className="ec-result-count" aria-live="polite">{countsReady ? `${filtered.length} 个引擎${pages > 1 ? ` · 第 ${currentPage} / ${pages} 页` : ""}` : "上次读取的引擎目录"}{catalog.isFetching && " · 正在刷新"}</p>}
+    </section>
     {catalog.isPending ? <div className="empty-state" role="status">正在加载引擎…</div> : !catalog.data ? <div className="empty-state">引擎列表暂时无法读取，请重新加载。</div> : items.length === 0 ? <div className="empty-state"><strong>尚未注册引擎</strong><p>先注册连接地址，再复检实际连通性。</p></div> : filtered.length === 0 ? <div className="empty-state"><strong>没有符合条件的引擎</strong><button className="secondary-button" onClick={clear}>清空筛选</button></div> : <>
-      <div className="ec-table-scroll"><table className="ec-table" aria-label="引擎列表"><thead><tr><th scope="col">服务实例</th><th scope="col">处理能力</th><th scope="col" className="ec-address">连接 / 接口</th><th scope="col">最近检查结果</th><th scope="col">引用</th><th scope="col">操作</th></tr></thead><tbody>{visible.map(item => <Fragment key={item.id}><tr>
-        <td><button className="ec-name" aria-label={item.name} onClick={() => { remember(); setSelectedTab("diagnosis"); setSelected(item); }}><span className={`ec-kind-icon ec-icon-${item.kind}`} aria-hidden="true" /><span><strong>{item.name}</strong><small>{item.slug}</small></span></button></td><td className="ec-kind">{kindMeta[item.kind].label}</td><td className="ec-address"><code title={item.target}>{item.target}</code><small>{item.protocol === "grpc" ? "gRPC" : item.protocol.toUpperCase()} · {item.api}</small></td><td className="ec-status"><span className={`status-chip engine-${!item.enabled ? "disabled" : item.status}`}>{statusLabel(item)}</span><small>{item.enabled ? `${checkDateLabel(item.status_observed_at)}${item.status_observed_at ? " · 历史结果" : ""}` : "未参与检查"}</small></td><td><button className="text-button" aria-label={`查看 ${item.name} 引用`} onClick={() => { remember(); setSelectedTab("references"); setSelected(item); }}>查看</button></td><td className="ec-row-actions"><button className="text-button" aria-label={`编辑 ${item.name}`} disabled={batch || pending.has(item.id)} onClick={() => openEdit(item)}>编辑</button><button className="text-button" aria-label={`复检 ${item.name}`} disabled={batch || pending.has(item.id) || !item.enabled} title={!item.enabled ? "引擎已停用，无法复检" : undefined} onClick={() => void probe(item)}>{pending.has(item.id) ? "处理中…" : "复检"}</button></td>
-      </tr>{messages[item.id] && <tr className="ec-message-row"><td className="ec-row-message" colSpan={6}><p role="status">{messages[item.id]}</p></td></tr>}</Fragment>)}</tbody></table></div><footer className="ec-table-footer"><span>{filtered.length} 个服务实例</span><span>检查范围：已启用引擎</span></footer>
+      <div className="ec-table-scroll" ref={tableScroll}><table className="ec-table" aria-label="引擎列表">
+        <colgroup><col /><col /><col /><col /><col /><col /></colgroup>
+        <thead><tr><th scope="col">服务实例</th><th scope="col">处理能力</th><th scope="col" className="ec-address">连接 / 接口</th><th scope="col">最近检查结果</th><th scope="col">引用</th><th scope="col">操作</th></tr></thead><tbody>{visible.map(item => {
+          const activity = probes[item.id];
+          const checking = activity === "checking";
+          const status = !item.enabled ? "disabled" : checking ? "checking" : activity ? "unhealthy" : item.status;
+          const label = !item.enabled ? statusLabel(item) : checking ? "检测中" : activity?.label ?? statusLabel(item);
+          const compactKind = compactKinds[item.kind];
+          return <tr key={item.id}>
+            <td><Link className="ec-name" aria-label={item.name} to={engineDetailHref(item.id)} onClick={event => followDetail(event, engineDetailHref(item.id))}>
+              <span className={`ec-kind-icon ec-icon-${item.kind}`} aria-hidden="true" /><span><strong>{item.name}</strong><small>{item.slug}</small></span>
+            </Link></td>
+            <td className="ec-kind">{compactKind ? <><span className="ec-capability-long">{kindMeta[item.kind].label}</span><span className="ec-capability-short">{compactKind}</span></> : kindMeta[item.kind].label}</td>
+            <td className="ec-address"><code title={item.target}>{item.target}</code><small>{item.protocol === "grpc" ? "gRPC" : item.protocol.toUpperCase()} · {item.api}</small></td>
+            <td className="ec-status" aria-busy={checking}>
+              <span className={`status-chip engine-${status}`}>{label}</span>
+              <small>{!item.enabled ? "未参与检查" : item.status_observed_at
+                ? <time dateTime={item.status_observed_at}>{checkDateLabel(item.status_observed_at)}</time> : checkDateLabel(null)}</small>
+            </td>
+            <td className="ec-row-references"><Link className="text-button" aria-label={`查看 ${item.name} 引用`} to={engineDetailHref(item.id, "references")} onClick={event => followDetail(event, engineDetailHref(item.id, "references"))}>查看</Link></td>
+            <td className="ec-row-actions">
+              <button className="text-button" aria-label={`编辑 ${item.name}`} disabled={batch || pending.has(item.id)} onClick={() => openEdit(item)}>编辑</button>
+              <button className="text-button" aria-label={`复检 ${item.name}`} disabled={batch || pending.has(item.id) || !item.enabled} title={!item.enabled ? "引擎已停用，无法复检" : undefined} onClick={() => void probe(item)}>复检</button>
+            </td>
+          </tr>;
+        })}</tbody></table></div><footer className="ec-table-footer"><span>{filtered.length} 个服务实例</span><span>检查范围：已启用引擎</span></footer>
       {pages > 1 && <nav className="ec-pagination" aria-label="引擎分页"><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一页</button><span>第 {currentPage} / {pages} 页</span><button className="secondary-button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>下一页</button></nav>}
     </>}
     </>}
-    {selectedItem && <EngineDetails key={`detail:${selectedItem.id}`} api={api} initial={selectedItem} initialTab={selectedTab} busy={batch || pending.has(selectedItem.id)} message={messages[selectedItem.id]} onUpdated={upsert} onEdit={openEdit} onProbe={item => void probe(item)} onLifecycle={(item, action) => void changeLifecycle(item, action)} onClose={() => { setSelected(null); restoreFocus(); }} />}
-    {editing && <EngineEditor key={`editor:${editing === "new" ? "new" : editing.id}`} engine={editing === "new" ? null : editing} initialKind={kind === "all" ? "asr" : kind} blocked={batch} onSave={save} onSaved={(item, withProbe) => { setEditing(null); setNotice(`已保存 ${item.name}。`); if (withProbe) { setSelected(item); void probe(item); } }} onClose={() => setEditing(null)} restoreFocus={() => restoreFocus(editorOrigin.current)} />}
+    {engineId && <EngineDetails key={`detail:${engineId}:${initialTab}`} api={api} engineId={engineId}
+      initial={items.find(item => item.id === engineId)} initialTab={initialTab}
+      busy={batch || pending.has(engineId)} probing={activeProbe === "checking"} probeIssue={typeof activeProbe === "object" ? activeProbe : undefined} message={messages[engineId]} onUpdated={upsert} onEdit={openEdit}
+      onProbe={item => void probe(item)} onLifecycle={(item, action) => void changeLifecycle(item, action)} onClose={returnToList} />}
+    {editing && <EngineEditor key={`editor:${editing === "new" ? "new" : editing.id}`} engine={editing === "new" ? null : editing} initialKind={kind === "all" ? "asr" : kind} blocked={batch} onSave={save} onSaved={(item, withProbe) => { setEditing(null); setNotice(`已保存 ${item.name}。`); if (withProbe) void probe(item); }} onClose={() => setEditing(null)} restoreFocus={() => restoreFocus(editorOrigin.current)} />}
     {lifecycle && <EngineLifecycleDialog key={`${lifecycle.engine.id}-${lifecycle.action}`} api={api} engine={lifecycle.engine} action={lifecycle.action} busy={pending.has(lifecycle.engine.id)} onConfirm={confirmLifecycle} onClose={() => setLifecycle(null)} />}
   </main>;
 }

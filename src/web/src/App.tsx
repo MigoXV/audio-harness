@@ -29,13 +29,12 @@ export function App({ api = apiClient }: AppProps) {
     <div className="app-content"><Suspense fallback={<main className="workspace-page"><div className="empty-state" role="status" aria-live="polite">正在加载页面…</div></main>}><Routes>
       <Route path="/" element={<Navigate replace to="/audio-workflows" />} />
       <Route path="/audio-workflows" element={<WorkflowListPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/audio-workflows/:workflowId" element={<Navigate replace to="build" />} />
-      <Route path="/audio-workflows/:workflowId/:tab" element={<WorkflowDetailPage api={api} refreshVersion={refreshVersion} />} />
+      <Route path="/audio-workflows/:workflowId/:legacyTab?" element={<WorkflowDetailPage api={api} refreshVersion={refreshVersion} />} />
       <Route path="/voice-agents" element={<VoiceAgentPage api={api} refreshVersion={refreshVersion} />} />
       <Route path="/voice-agents/new" element={<VoiceAgentCreatePage api={api} />} />
       <Route path="/voice-agents/:profileId" element={<Navigate replace to="build" />} />
       <Route path="/voice-agents/:profileId/:tab" element={<VoiceAgentDetailPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/engines" element={<EngineConsolePage api={api} refreshVersion={refreshVersion} />} />
+      <Route path="/engines/:engineId?" element={<EngineConsolePage api={api} refreshVersion={refreshVersion} />} />
       <Route path="/agent-backends" element={<AgentBackendPage api={api} refreshVersion={refreshVersion} />} />
       <Route path="/vectors" element={<VectorWorkspacePage api={api} refreshVersion={refreshVersion} />} />
       <Route path="/runtime" element={<RuntimePage api={api} refreshVersion={refreshVersion} />} />

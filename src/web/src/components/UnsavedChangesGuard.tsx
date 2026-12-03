@@ -1,18 +1,21 @@
 import { useCallback, useState } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { useBeforeUnload, useBlocker } from "react-router-dom";
+import { useBeforeUnload, useBlocker, type Location } from "react-router-dom";
 
 interface Props {
   when: boolean;
   saving: boolean;
   onSave: () => Promise<boolean>;
   onDiscard: () => void;
+  allowDestination?: (location: Location) => boolean;
+  dialogClassName?: string;
+  overlayClassName?: string;
 }
 
-export function UnsavedChangesGuard({ when, saving, onSave, onDiscard }: Props) {
+export function UnsavedChangesGuard({ when, saving, onSave, onDiscard, allowDestination, dialogClassName = "", overlayClassName = "" }: Props) {
   const [saveFailed, setSaveFailed] = useState(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    when && (
+    when && !allowDestination?.(nextLocation) && (
       currentLocation.pathname !== nextLocation.pathname
       || currentLocation.search !== nextLocation.search
       || currentLocation.hash !== nextLocation.hash
@@ -43,8 +46,8 @@ export function UnsavedChangesGuard({ when, saving, onSave, onDiscard }: Props) 
 
   return <AlertDialog.Root open={blocker.state === "blocked"} onOpenChange={(open) => { if (!open && !saving) stay(); }}>
     <AlertDialog.Portal>
-      <AlertDialog.Overlay className="drawer-backdrop" />
-      <AlertDialog.Content className="confirm-dialog">
+      <AlertDialog.Overlay className={`drawer-backdrop ${overlayClassName}`} />
+      <AlertDialog.Content className={`confirm-dialog ${dialogClassName}`}>
         <AlertDialog.Title>还有未保存的修改</AlertDialog.Title>
         <AlertDialog.Description>保存草稿后离开，或者明确放弃本次修改。</AlertDialog.Description>
         {saveFailed && <div className="alert alert-error">保存失败，已留在当前页面，请处理错误后重试。</div>}

@@ -33,15 +33,15 @@ function fixture(initial: EngineAsset[] = [asset]) {
   };
   return { api, typed: api as unknown as AudioHarnessApi };
 }
-function setup(api: AudioHarnessApi) {
+function setup(api: AudioHarnessApi, initialPath = "/engines") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const router = createMemoryRouter([{ path: "/", element: <EngineConsolePage api={api} refreshVersion={0} /> }, { path: "/else", element: <h1>其他页面</h1> }]);
+  const router = createMemoryRouter([{ path: "/engines/:engineId?", element: <EngineConsolePage api={api} refreshVersion={0} /> }, { path: "/else", element: <h1>其他页面</h1> }], { initialEntries: [initialPath] });
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
   return { router, client };
 }
 async function edit(name = asset.name) { fireEvent.click(await screen.findByRole("button", { name: `编辑 ${name}` })); return screen.getByRole("dialog", { name: `编辑 ${name}` }); }
 async function details(name = asset.name) {
-  fireEvent.click(await screen.findByRole("button", { name }));
+  fireEvent.click(await screen.findByRole("link", { name }));
   const dialog = screen.getByRole("region", { name: "引擎详情" });
   await waitFor(() => expect(within(dialog).getByRole("button", { name: "编辑配置" })).toBeEnabled());
   return dialog;
@@ -49,15 +49,21 @@ async function details(name = asset.name) {
 function fill(dialog: HTMLElement, label: RegExp, value: string) { fireEvent.change(within(dialog).getByLabelText(label), { target: { value } }); }
 
 describe("engine management and diagnostics", () => {
-  it("combines compact health, capability and search filters while keeping row actions available", async () => {
+  it("combines status, capability and search while preserving the capability totals", async () => {
     const items = Array.from({ length: 19 }, (_, i) => ({ ...asset, id: `engine-${i}`, name: `引擎 ${i}`, slug: `engine-${i}`, kind: i === 13 ? "tts" as const : "asr" as const, enabled: i < 16, status: i < 12 ? "healthy" as const : i < 16 ? "unhealthy" as const : "disabled" as const }));
     const { typed } = fixture(items); setup(typed);
     await screen.findByText("19 个引擎");
-    expect(screen.getByRole("button", { name: /^健康/ })).toHaveTextContent("健康12");
-    expect(screen.getByRole("button", { name: /^异常/ })).toHaveTextContent("异常4");
-    fireEvent.click(screen.getByRole("button", { name: /^异常/ }));
-    expect(screen.getByText("4 个引擎")).toBeVisible();
-    fireEvent.change(screen.getByRole("combobox", { name: "能力类型" }), { target: { value: "asr" } });
+    const capabilities = within(screen.getByRole("group", { name: "引擎能力" }));
+    const all = capabilities.getByRole("button", { name: /^全部/ });
+    const asr = capabilities.getByRole("button", { name: /^语音识别/ });
+    const status = screen.getByRole("combobox", { name: "引擎状态" });
+    expect(all).toHaveTextContent("全部19");
+    expect(asr).toHaveTextContent(/18$/);
+    expect(within(status).getAllByRole("option").map(option => option.textContent)).toEqual(["全部状态", "检测通过", "异常", "未探测", "已停用"]);
+    fireEvent.click(asr);
+    fireEvent.change(status, { target: { value: "unhealthy" } });
+    expect(screen.getByText("3 个引擎")).toBeVisible();
+    expect(asr).toHaveTextContent(/18$/);
     fireEvent.change(screen.getByLabelText("搜索引擎"), { target: { value: "engine-12" } });
     expect(screen.getByText("1 个引擎")).toBeVisible();
     expect(screen.getByRole("button", { name: "编辑 引擎 12" })).toBeVisible();
@@ -67,35 +73,62 @@ describe("engine management and diagnostics", () => {
     expect(screen.getByText("没有符合条件的引擎")).toBeVisible();
     fireEvent.click(screen.getAllByRole("button", { name: "清空筛选" })[0]);
     expect(screen.getByText("19 个引擎")).toBeVisible();
-    expect(screen.getByRole("button", { name: /^全部/ })).toHaveAttribute("aria-pressed", "true");
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(status).toHaveValue("all");
     expect(screen.getByRole("button", { name: "复检 引擎 18" })).toBeDisabled();
+
+    fireEvent.click(asr);
+    fireEvent.change(screen.getByLabelText("搜索引擎"), { target: { value: "engine-12" } });
+    fireEvent.click(screen.getByRole("button", { name: "4 个异常引擎" }));
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(status).toHaveValue("unhealthy");
+    expect(screen.getByLabelText("搜索引擎")).toHaveValue("");
+    expect(screen.getByText("4 个引擎")).toBeVisible();
   });
   it("edits directly and submits only the changed name, preserving runtime state and extensions", async () => {
     const { api, typed } = fixture(); setup(typed);
     const dialog = await edit(); fill(dialog, /^名称/, "新的名称");
     fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
     await waitFor(() => expect(api.updateEngine).toHaveBeenCalledWith(asset.id, { name: "新的名称" }));
-    expect(await screen.findByRole("button", { name: "新的名称" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "新的名称" })).toBeVisible();
     expect(api.getEngineUsage).not.toHaveBeenCalled();
   });
   it.each(kinds)("registers %s with its existing API and protocol", async (kind: EngineKind) => {
     const { api, typed } = fixture(); setup(typed);
-    await screen.findByRole("button", { name: asset.name });
+    await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" }));
-    const dialog = screen.getByRole("dialog", { name: "注册引擎" });
-    fireEvent.change(within(dialog).getByLabelText("能力类型"), { target: { value: kind } });
-    fill(dialog, /^名称/, "Primary Engine");
-    fill(dialog, /^(gRPC 地址|API Base URL)/, kind === "llm" ? "https://example.com/v1" : "localhost:50051");
-    if (kind === "llm") fill(dialog, /^服务进程环境变量名/, "MODEL_API_KEY");
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
+    const dialog = screen.getByRole("dialog", { name: "接入推理服务" });
+    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: kind } });
+    fill(dialog, /^显示名称/, "Primary Engine");
+    fill(dialog, /^服务地址/, kind === "llm" ? "https://example.com/v1" : "localhost:50051");
+    if (kind === "llm") {
+      fireEvent.click(within(dialog).getByText("描述与高级参数"));
+      fill(dialog, /^服务进程环境变量名/, "MODEL_API_KEY");
+    }
+    fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
     await waitFor(() => expect(api.createEngine).toHaveBeenCalledOnce());
     expect(api.createEngine.mock.calls[0][0]).toMatchObject({ name: "Primary Engine", slug: "primary-engine", kind, api: kindMeta[kind].api, protocol: kindMeta[kind].protocol });
     expect(api.createEngine.mock.calls[0][0]).not.toHaveProperty("label");
+    expect(api.probeEngine).not.toHaveBeenCalled();
+  });
+  it("regenerates an empty registration slug and verifies after saving", async () => {
+    const { api, typed } = fixture(); setup(typed);
+    await screen.findByRole("link", { name: asset.name });
+    fireEvent.click(screen.getByRole("button", { name: "注册引擎" }));
+    const dialog = screen.getByRole("dialog", { name: "接入推理服务" });
+    expect(within(dialog).getByRole("textbox", { name: "接入接口" })).toHaveAttribute("readonly");
+    fill(dialog, /^显示名称/, "New ASR");
+    fill(dialog, /^Slug/, "");
+    fill(dialog, /^服务地址/, "localhost:50051");
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存并验证" }));
+    await waitFor(() => expect(api.probeEngine).toHaveBeenCalledWith("new-1"));
+    expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ slug: "new-asr" }));
+    expect(api.createEngine.mock.invocationCallOrder[0]).toBeLessThan(api.probeEngine.mock.invocationCallOrder[0]);
   });
   it("shows required and numeric errors beside fields before sending a request", async () => {
     const { api, typed } = fixture(); setup(typed); const dialog = await edit();
     fill(dialog, /^名称/, "   "); fill(dialog, /^Slug/, "bad--slug");
-    fireEvent.click(within(dialog).getByText("高级参数")); fill(dialog, /^连接超时/, "0");
+    fireEvent.click(within(dialog).getByText("描述与高级参数")); fill(dialog, /^连接超时/, "0");
     fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
     expect(api.updateEngine).not.toHaveBeenCalled();
     expect(within(dialog).getByText("请填写有效的名称。")).toBeVisible();
@@ -130,17 +163,25 @@ describe("engine management and diagnostics", () => {
     const { api, typed } = fixture(); api.probeEngine.mockRejectedValue(new Error("连接超时")); setup(typed);
     const dialog = await edit(); fill(dialog, /^名称/, "已保存名称");
     fireEvent.click(within(dialog).getByRole("button", { name: "保存并复检" }));
-    const detail = await screen.findByRole("region", { name: "引擎详情" });
-    await waitFor(() => expect(within(detail).getByText("连接超时")).toBeVisible());
+    expect(await screen.findByText("检测请求失败")).toBeVisible();
     expect(api.updateEngine).toHaveBeenCalledWith(asset.id, { name: "已保存名称" });
     expect(api.probeEngine).toHaveBeenCalledOnce();
-    expect(within(detail).getByText(/已保存名称/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "已保存名称" })).toBeVisible();
+    expect(screen.queryByText("连接超时")).not.toBeInTheDocument();
   });
   it.each(["passed", "failed", "stale"])("interprets a %s probe and reloads the latest asset", async outcome => {
-    const { api, typed } = fixture(); api.probeEngine.mockResolvedValue({ engine_id: asset.id, name: asset.name, revision: 1, outcome, message: "诊断结果", latency_ms: 12 }); setup(typed);
-    fireEvent.click(await screen.findByRole("button", { name: `复检 ${asset.name}` }));
-    expect(await screen.findByText(outcome === "passed" ? "复检通过：诊断结果" : outcome === "failed" ? "复检未通过：诊断结果" : "配置已变更，探测结果未写入：诊断结果")).toBeVisible();
+    const { api, typed } = fixture([{ ...asset, status: "unknown" }]);
+    const latestTime = outcome === "stale" ? asset.status_observed_at : "2026-12-03T12:13:45Z";
+    api.probeEngine.mockResolvedValue({ engine_id: asset.id, name: asset.name, revision: 1, outcome, message: "诊断结果", latency_ms: 12 });
+    api.getEngine.mockResolvedValueOnce({ ...asset, status: outcome === "failed" ? "unhealthy" : "healthy", status_observed_at: latestTime });
+    setup(typed);
+    const button = await screen.findByRole("button", { name: `复检 ${asset.name}` });
+    fireEvent.click(button);
+    expect(await within(button.closest("tr")!).findByText(outcome === "passed" ? "检测通过" : outcome === "failed" ? "检测未通过" : "配置已变更")).toBeVisible();
+    expect(screen.getByRole("table").querySelector("time")).toHaveAttribute("datetime", latestTime);
+    expect(screen.queryByText("诊断结果")).not.toBeInTheDocument();
     await waitFor(() => expect(api.getEngine).toHaveBeenCalledWith(asset.id));
+    expect(api.listEngines).toHaveBeenCalledTimes(1);
   });
   it("locks only the probed engine and prevents repeated submissions", async () => {
     const second = { ...asset, id: "other", name: "其他引擎", slug: "other" };
@@ -148,6 +189,9 @@ describe("engine management and diagnostics", () => {
     api.probeEngine.mockImplementation(() => new Promise(resolve => { finish = resolve; })); setup(typed);
     const button = await screen.findByRole("button", { name: `复检 ${asset.name}` }); fireEvent.click(button); fireEvent.click(button);
     await waitFor(() => expect(api.probeEngine).toHaveBeenCalledOnce());
+    expect(within(button.closest("tr")!).getByText("检测中")).toBeVisible();
+    const otherRow = screen.getByRole("link", { name: second.name }).closest("tr")!;
+    expect(within(otherRow).getByText("检测通过")).toBeVisible();
     expect(screen.getByRole("button", { name: `编辑 ${asset.name}` })).toBeDisabled();
     expect(screen.getByRole("button", { name: "编辑 其他引擎" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "复检全部已启用引擎" })).toBeDisabled();
@@ -157,19 +201,37 @@ describe("engine management and diagnostics", () => {
   it("labels old data when the post-probe reload fails", async () => {
     const { api, typed } = fixture(); api.getEngine.mockRejectedValue(new Error("读取超时")); setup(typed);
     fireEvent.click(await screen.findByRole("button", { name: `复检 ${asset.name}` }));
-    expect(await screen.findByText(/最新信息读取失败，以下为旧信息/)).toBeVisible();
-    expect(screen.getByRole("button", { name: asset.name })).toBeVisible();
+    expect(await screen.findByText("检测结果读取失败")).toBeVisible();
+    expect(screen.getByRole("table").querySelector("time")).toHaveAttribute("datetime", asset.status_observed_at);
+    expect(screen.getByRole("link", { name: asset.name })).toBeVisible();
   });
-  it("shows all validation outcomes and prevents writes during full validation", async () => {
-    const { api, typed } = fixture(); let finish!: (value: Awaited<ReturnType<typeof api.validateEngines>>) => void;
+  it("writes batch outcomes into participating rows and prevents writes while checking", async () => {
+    const failed = { ...asset, id: "failed", name: "失败引擎" };
+    const stale = { ...asset, id: "stale", name: "变更引擎" };
+    const disabled = { ...asset, id: "disabled", name: "停用引擎", enabled: false };
+    const { api, typed } = fixture([asset, failed, stale, disabled]);
+    let finish!: (value: Awaited<ReturnType<typeof api.validateEngines>>) => void;
     api.validateEngines.mockImplementation(() => new Promise(resolve => { finish = resolve; })); setup(typed);
-    await screen.findByRole("button", { name: asset.name });
+    await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "复检全部已启用引擎" }));
     await waitFor(() => expect(api.validateEngines).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: `编辑 ${asset.name}` })).toBeDisabled();
-    finish({ results: ["passed", "failed", "stale"].map((outcome, index) => ({ engine_id: String(index), name: String(index), revision: 1, outcome })) });
-    expect(await screen.findByText("全部复检完成：通过 1，失败 1，配置变更 1。")).toBeVisible();
-    await waitFor(() => expect(api.listEngines).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByText("检测中")).toHaveLength(3);
+    const table = within(screen.getByRole("table", { name: "引擎列表" }));
+    expect(table.getByText("已停用")).toBeVisible();
+    const latestTime = "2026-12-03T13:00:00Z";
+    api.listEngines.mockResolvedValueOnce({
+      items: [{ ...asset, status_observed_at: latestTime }, { ...failed, status: "unhealthy", status_observed_at: latestTime }, stale, { ...disabled, name: "外部更新" }],
+      total: 4, limit: 500, offset: 0,
+    });
+    finish({ results: [[asset.id, "passed"], [failed.id, "failed"], [stale.id, "stale"]].map(([id, outcome]) => ({ engine_id: id, name: id, revision: 1, outcome })) });
+    expect(await table.findByText("检测未通过")).toBeVisible();
+    expect(table.getByText("检测通过")).toBeVisible();
+    expect(table.getByText("配置已变更")).toBeVisible();
+    expect(screen.getByRole("link", { name: disabled.name })).toBeVisible();
+    expect(screen.getByRole("link", { name: asset.name }).closest("tr")!.querySelector("time")).toHaveAttribute("datetime", latestTime);
+    expect(screen.queryByText(/全部复检完成/)).not.toBeInTheDocument();
+    expect(api.listEngines).toHaveBeenCalledTimes(2);
   });
   it("reads beyond 200 and 500 assets, paginates 50 rows and searches the full catalog", async () => {
     const many = Array.from({ length: 501 }, (_, i) => ({ ...asset, id: `id-${i}`, slug: `engine-${i}`, name: `引擎 ${i}` }));
@@ -179,21 +241,22 @@ describe("engine management and diagnostics", () => {
     expect(screen.getAllByRole("button", { name: /^编辑 引擎/ })).toHaveLength(50);
     fireEvent.click(screen.getByRole("button", { name: "下一页" })); expect(screen.getByText("501 个引擎 · 第 2 / 11 页")).toBeVisible();
     fireEvent.change(screen.getByLabelText("搜索引擎"), { target: { value: "  engine-500  " } });
-    expect(screen.getByRole("button", { name: "引擎 500" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "引擎 0" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "引擎 500" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "引擎 0" })).not.toBeInTheDocument();
   });
   it("does not publish partial catalog statistics when a later page fails", async () => {
     const { api, typed } = fixture(); api.listEngines.mockResolvedValueOnce({ items: [asset], total: 2, limit: 500, offset: 0 }).mockRejectedValue(new Error("第二页读取失败")); setup(typed);
     expect(await screen.findByRole("alert")).toHaveTextContent("第二页读取失败");
-    expect(screen.queryByRole("button", { name: asset.name })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^健康/ })).toHaveTextContent("健康—");
+    expect(screen.queryByRole("link", { name: asset.name })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^全部/ })).toHaveTextContent("全部—");
   });
   it("gives disabled status priority and disables its probe", async () => {
     const { typed } = fixture([{ ...asset, enabled: false, status: "healthy" }]); setup(typed);
-    const row = (await screen.findByRole("button", { name: asset.name })).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: asset.name })).closest("tr")!;
     expect(within(row).getByText("已停用")).toBeVisible();
     expect(within(row).getByRole("button", { name: `复检 ${asset.name}` })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^健康/ })).toHaveTextContent("健康0");
+    fireEvent.change(screen.getByRole("combobox", { name: "引擎状态" }), { target: { value: "healthy" } });
+    expect(screen.getByText("0 个引擎")).toBeVisible();
   });
   it("distinguishes failed references from no references and retries", async () => {
     const { api, typed } = fixture(); api.getEngineUsage.mockRejectedValueOnce(new Error("引用读取失败")); setup(typed); const dialog = await details();
@@ -237,9 +300,45 @@ describe("engine management and diagnostics", () => {
     expect(api.listEngineModels).not.toHaveBeenCalled();
   });
   it("restores the row trigger after closing details", async () => {
-    const { typed } = fixture(); setup(typed); const trigger = await screen.findByRole("button", { name: asset.name }); trigger.focus();
+    const { typed } = fixture(); setup(typed); const trigger = await screen.findByRole("link", { name: asset.name }); trigger.focus();
     const dialog = await details(); fireEvent.click(within(dialog).getByRole("button", { name: "‹ 推理引擎" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: asset.name })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("link", { name: asset.name })).toHaveFocus());
+  });
+  it("restores the filtered list and its inner scroll after browser Back", async () => {
+    const { typed } = fixture(); const { router } = setup(typed);
+    const trigger = await screen.findByRole("link", { name: asset.name });
+    fireEvent.click(screen.getByRole("button", { name: /^语音识别/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索引擎" }), { target: { value: "asr-main" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "引擎状态" }), { target: { value: "healthy" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "排序" }), { target: { value: "name" } });
+    screen.getByRole("table", { name: "引擎列表" }).parentElement!.scrollTop = 96;
+    fireEvent.click(trigger);
+    expect(router.state.location.pathname).toBe("/engines/asr-1");
+    await router.navigate(-1);
+    const restored = await screen.findByRole("link", { name: asset.name });
+    expect(restored).toHaveFocus();
+    expect(screen.getByRole("table", { name: "引擎列表" }).parentElement!.scrollTop).toBe(96);
+    expect(screen.getByRole("button", { name: /^语音识别/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: "搜索引擎" })).toHaveValue("asr-main");
+    expect(screen.getByRole("combobox", { name: "引擎状态" })).toHaveValue("healthy");
+    expect(screen.getByRole("combobox", { name: "排序" })).toHaveValue("name");
+  });
+  it("loads a direct service URL without reading the catalog and can retry a failed read", async () => {
+    const { api, typed } = fixture();
+    api.getEngine.mockRejectedValueOnce(new Error("读取超时"));
+    setup(typed, "/engines/asr-1");
+    expect(await screen.findByRole("alert")).toHaveTextContent("读取超时");
+    expect(api.listEngines).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+    expect(await screen.findByRole("heading", { name: asset.name })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "概览" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: "‹ 推理引擎" }));
+    expect(await screen.findByRole("link", { name: asset.name })).toBeVisible();
+  });
+  it("shows a missing service without displaying configuration actions", async () => {
+    const { typed } = fixture(); setup(typed, "/engines/missing");
+    expect(await screen.findByRole("alert")).toHaveTextContent("引擎不存在或已被删除");
+    expect(screen.queryByRole("button", { name: "编辑配置" })).not.toBeInTheDocument();
   });
   it("preserves focus moved to the next action before close restoration runs", async () => {
     const { typed } = fixture(); setup(typed);
@@ -250,34 +349,34 @@ describe("engine management and diagnostics", () => {
     expect(next).toHaveFocus();
   });
   it("registers the duplex diarization implementation", async () => {
-    const { api, typed } = fixture(); setup(typed); await screen.findByRole("button", { name: asset.name });
+    const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("能力类型"), { target: { value: "diarization" } });
-    fireEvent.change(within(dialog).getByLabelText("实现"), { target: { value: "duplex" } });
-    fill(dialog, /^名称/, "Sortformer"); fill(dialog, /^gRPC 地址/, "localhost:50051");
-    fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
+    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: "diarization" } });
+    fireEvent.change(within(dialog).getByLabelText("接入接口"), { target: { value: "duplex" } });
+    fill(dialog, /^显示名称/, "Sortformer"); fill(dialog, /^服务地址/, "localhost:50051");
+    fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
     await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ api: "ux_speaker_diarization_duplex", protocol: "grpc", target: "localhost:50051" })));
   });
   it("registers the built-in diarization implementation with its fixed address", async () => {
-    const { api, typed } = fixture(); setup(typed); await screen.findByRole("button", { name: asset.name });
+    const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("能力类型"), { target: { value: "diarization" } });
-    fireEvent.change(within(dialog).getByLabelText("实现"), { target: { value: "dummy" } });
-    fill(dialog, /^名称/, "Built In"); fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
+    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: "diarization" } });
+    fireEvent.change(within(dialog).getByLabelText("接入接口"), { target: { value: "dummy" } });
+    fill(dialog, /^显示名称/, "Built In"); fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
     await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ api: "dummy_diarize", protocol: "dummy", target: "dummy://diarize" })));
   });
   it("registers the built-in clustering implementation with its fixed address", async () => {
-    const { api, typed } = fixture(); setup(typed); await screen.findByRole("button", { name: asset.name });
+    const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("能力类型"), { target: { value: "embedding" } });
-    fireEvent.change(within(dialog).getByLabelText(/^实现/), { target: { value: "dummy" } });
-    expect(within(dialog).getByLabelText("内置地址")).toHaveAttribute("readonly");
-    fill(dialog, /^名称/, "Dummy Cluster"); fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
+    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: "embedding" } });
+    fireEvent.change(within(dialog).getByLabelText(/^接入接口/), { target: { value: "dummy" } });
+    expect(within(dialog).getByLabelText(/^内置地址/)).toHaveAttribute("readonly");
+    fill(dialog, /^显示名称/, "Dummy Cluster"); fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
     await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ kind: "embedding", api: "dummy_clustering", protocol: "dummy", target: "dummy://clustering" })));
   });
   it("validates VAD overrides and preserves unrelated extension data", async () => {
     const { api, typed } = fixture([{ ...asset, kind: "vad", api: "ux_vad" }]); setup(typed); const dialog = await edit();
-    fireEvent.click(within(dialog).getByText("高级参数")); fireEvent.click(within(dialog).getByLabelText("覆盖 VAD 服务端默认后处理"));
+    fireEvent.click(within(dialog).getByText("描述与高级参数")); fireEvent.click(within(dialog).getByLabelText("覆盖 VAD 服务端默认后处理"));
     fill(dialog, /^语音阈值/, "2"); fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
     expect(within(dialog).getByText("请输入 0 到 1 之间的阈值。")).toBeVisible(); expect(api.updateEngine).not.toHaveBeenCalled();
     fill(dialog, /^语音阈值/, ".6"); fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
@@ -291,13 +390,13 @@ describe("engine management and diagnostics", () => {
     expect(within(dialog).getByRole("button", { name: "关闭编辑引擎" })).toBeDisabled();
     fail(new Error("临时失败")); expect(await within(dialog).findByRole("alert")).toHaveTextContent("临时失败");
     fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
-    expect(await screen.findByRole("button", { name: "保存一次" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "保存一次" })).toBeVisible();
   });
   it("keeps the old catalog visible and hides counts when refresh fails", async () => {
-    const { api, typed } = fixture(); setup(typed); await screen.findByRole("button", { name: asset.name });
+    const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     api.listEngines.mockRejectedValueOnce(new Error("刷新失败")); fireEvent.click(screen.getByRole("button", { name: "刷新列表" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("统计暂不可用");
-    expect(screen.getByRole("button", { name: asset.name })).toBeVisible(); expect(screen.getByRole("button", { name: /^健康/ })).toHaveTextContent("健康—");
+    expect(screen.getByRole("link", { name: asset.name })).toBeVisible(); expect(screen.getByRole("button", { name: /^全部/ })).toHaveTextContent("全部—");
   });
   it("retries a model directory failure without pretending it is empty", async () => {
     const { api, typed } = fixture([{ ...asset, kind: "llm", api: "responses", protocol: "https", target: "https://example.com/v1", api_key: "key" }]);
@@ -317,11 +416,11 @@ describe("engine management and diagnostics", () => {
     expect(screen.getAllByRole("region", { name: "引擎详情" })).toHaveLength(1);
     expect(screen.getByRole("tab", { name: "引用关系" })).toHaveAttribute("data-state", "active");
     fireEvent.click(screen.getByRole("button", { name: "‹ 推理引擎" }));
-    expect(await screen.findByRole("button", { name: asset.name })).toBeVisible();
+    expect(await screen.findByRole("link", { name: asset.name })).toBeVisible();
   });
   it("opens the reference view directly from its list action", async () => {
     const { typed } = fixture(); setup(typed);
-    fireEvent.click(await screen.findByRole("button", { name: `查看 ${asset.name} 引用` }));
+    fireEvent.click(await screen.findByRole("link", { name: `查看 ${asset.name} 引用` }));
     expect(screen.getByRole("tab", { name: "引用关系" })).toHaveAttribute("data-state", "active");
     expect(screen.queryByRole("dialog", { name: "引擎详情" })).not.toBeInTheDocument();
   });

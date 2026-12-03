@@ -1,72 +1,135 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, errorMessage } from "../api/client";
 import type {
   AudioHarnessApi,
   AudioNodeType,
-  AudioWorkflow,
   AudioWorkflowDocument,
+  AudioWorkflowDraft,
   AudioWorkflowRevision,
   AudioWorkflowValidation,
   EngineAsset,
   VectorSpace,
 } from "../api/types";
 import { AudioGraphEditor } from "../components/AudioGraphEditor";
+import { BuildObjectHeader } from "../components/BuildObjectHeader";
 import { DeploymentPanel } from "../components/DeploymentPanel";
 import { RealtimeTestPanel } from "../components/RealtimeTestPanel";
 import { UnsavedChangesGuard } from "../components/UnsavedChangesGuard";
 import { WorkbenchSidebar } from "../components/WorkbenchSidebar";
+import { WorkflowNavigation } from "../components/WorkflowNavigation";
+import { useDesktopWorkbench, useVallumDesktopWorkbench } from "../components/useDesktopWorkbench";
+import { readWorkflowTab, workflowHref, type WorkflowTab } from "../features/workflows/workflowLocation";
+import { WorkflowOverview } from "./WorkflowOverviewPage";
 import "../components/workflowWorkspace.css";
 
 interface Props { api: AudioHarnessApi; refreshVersion: number; }
+interface WorkflowWorkbench {
+  nodeTypes: AudioNodeType[];
+  engines: EngineAsset[];
+  revisions: AudioWorkflowRevision[];
+  validation: AudioWorkflowValidation;
+  validationError?: string;
+}
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error" | "conflict";
-const tabs = [["build", "构建"], ["access", "接入"], ["test", "测试"], ["history", "历史"]] as const;
+const draftPhases: readonly WorkflowTab[] = ["build", "access", "test"];
+const publishDraftId = "publish-draft";
+const publishDraftHash = `#${publishDraftId}`;
+const unvalidated: AudioWorkflowValidation = { valid: false, diagnostics: [], topological_order: [] };
 
-export function WorkflowDetailPage({ api, refreshVersion }: Props) {
-  const { workflowId = "", tab = "build" } = useParams();
+export function WorkflowDetailPage(props: Props) {
+  const { workflowId = "", legacyTab } = useParams();
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  if (legacyTab) {
+    const tab = readWorkflowTab(legacyTab);
+    if (tab === "overview") params.delete("tab");
+    else params.set("tab", tab);
+    return <Navigate replace to={{ pathname: workflowHref(workflowId), search: params.toString(), hash }} />;
+  }
+  return <WorkflowDetail key={workflowId} {...props} workflowId={workflowId} tab={readWorkflowTab(params.get("tab"))} />;
+}
+
+function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { workflowId: string; tab: WorkflowTab }) {
+  const desktop = useDesktopWorkbench();
+  const vallumDesktop = useVallumDesktopWorkbench();
+  const desktopBuild = desktop && tab === "build";
+  const sectionPage = tab !== "build";
+  const phaseClass = tab === "access" ? " workflow-access-page" : tab === "test" ? " workflow-test-page" : "";
+  const desktopPhasePalette = desktop && Boolean(phaseClass);
+  const flatAccess = vallumDesktop && tab === "access";
+  const flatTest = vallumDesktop && tab === "test";
+  const overviewHref = workflowHref(workflowId);
   const navigate = useNavigate();
-  const [workflow, setWorkflow] = useState<AudioWorkflow | null>(null);
+  const { hash, key: locationKey } = useLocation();
+  const [workflow, setWorkflow] = useState<AudioWorkflowDraft | null>(null);
   const [document, setDocument] = useState<AudioWorkflowDocument | null>(null);
-  const [nodeTypes, setNodeTypes] = useState<AudioNodeType[]>([]);
-  const [engines, setEngines] = useState<EngineAsset[]>([]);
-  const updateEngine = useCallback((engine: EngineAsset) => {
-    setEngines((items) => items.some((item) => item.id === engine.id) ? items.map((item) => item.id === engine.id ? engine : item) : [...items, engine]);
-  }, []);
+  const queryClient = useQueryClient();
+  const workbenchKey = useMemo(() => ["workflow-workbench", workflowId, refreshVersion] as const, [workflowId, refreshVersion]);
+  const workbenchQuery = useQuery({
+    queryKey: workbenchKey,
+    queryFn: async ({ signal }): Promise<WorkflowWorkbench> => {
+      const [nodeTypes, engineList, revisions, validationResult] = await Promise.all([
+        api.listAudioNodeTypes(signal), api.listEngines({ limit: 200 }, signal),
+        api.listAudioWorkflowRevisions(workflowId, signal),
+        api.validateAudioWorkflow(workflowId).then(
+          (validation) => ({ validation }),
+          (reason: unknown) => ({ validation: unvalidated, validationError: errorMessage(reason, "工作流校验失败。") }),
+        ),
+      ]);
+      return { nodeTypes, engines: engineList.items, revisions, ...validationResult };
+    },
+    enabled: tab !== "overview" && workflow !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const workbench = workbenchQuery.data;
+  const workbenchReady = workbench !== undefined;
+  const setValidation = useCallback((validation: AudioWorkflowValidation) => {
+    queryClient.setQueryData<WorkflowWorkbench>(workbenchKey, (current) => current && { ...current, validation, validationError: undefined });
+  }, [queryClient, workbenchKey]);
   const [vectorSpaces, setVectorSpaces] = useState<VectorSpace[]>([]);
   const [vectorWarning, setVectorWarning] = useState<string | null>(null);
-  const [validation, setValidation] = useState<AudioWorkflowValidation>({ valid: false, diagnostics: [], topological_order: [] });
-  const [revisions, setRevisions] = useState<AudioWorkflowRevision[]>([]);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [validating, setValidating] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [validationNotice, setValidationNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [draftRevision, setDraftRevision] = useState(1);
+  const draftRevision = workflow?.revision ?? 1;
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window.matchMedia !== "function" || !window.matchMedia("(max-width: 1100px)").matches);
   const changeVersion = useRef(0);
-  const savedDocument = useRef<AudioWorkflowDocument | null>(null);
+  const draftRequest = useRef<AbortController | null>(null);
+  const publishHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
-    setLoading(true); setError(null);
+    draftRequest.current?.abort();
+    const request = new AbortController();
+    draftRequest.current = request;
+    setError(null);
     try {
-      const [items, draft, types, engineList, history] = await Promise.all([
-        api.listAudioWorkflows(), api.getAudioWorkflowDraft(workflowId), api.listAudioNodeTypes(),
-        api.listEngines({ limit: 200 }), api.listAudioWorkflowRevisions(workflowId),
-      ]);
-      const summary = items.find((item) => item.id === workflowId);
-      if (!summary) throw new Error("语音工作流不存在");
-      setWorkflow(summary); setDocument(draft.document); savedDocument.current = structuredClone(draft.document); setNodeTypes(types); setEngines(engineList.items); setRevisions(history);
-      setDraftRevision(draft.revision); setSaveState("idle");
-      setValidation(await api.validateAudioWorkflow(workflowId));
-    } catch (reason) { setError(errorMessage(reason, "工作流读取失败。")); }
-    finally { setLoading(false); }
+      const draft = await api.getAudioWorkflowDraft(workflowId, request.signal);
+      if (request.signal.aborted) return;
+      setWorkflow(draft);
+      setDocument(draft.document);
+      setSaveState("idle");
+    } catch (reason) {
+      if (!request.signal.aborted) {
+        setError(reason instanceof ApiError && reason.status === 404 ? "工作流不存在或已删除。" : errorMessage(reason, "工作流读取失败。"));
+      }
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
+    }
   }, [api, workflowId]);
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); draftRequest.current?.abort(); };
   }, [load, refreshVersion]);
   useEffect(() => {
+    if (!workbenchReady) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setVectorSpaces([]); setVectorWarning(null);
@@ -85,30 +148,31 @@ export function WorkflowDetailPage({ api, refreshVersion }: Props) {
       }
     }, 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [api, workflowId, refreshVersion]);
+  }, [api, workbenchReady, refreshVersion]);
   useEffect(() => {
-    if (tab === "overview") navigate(`/audio-workflows/${encodeURIComponent(workflowId)}/build`, { replace: true });
-    if (tab === "publish") navigate(`/audio-workflows/${encodeURIComponent(workflowId)}/access`, { replace: true });
-  }, [navigate, tab, workflowId]);
+    if (!workbenchReady || tab !== "access" || hash !== publishDraftHash) return;
+    const heading = publishHeadingRef.current;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: "start" });
+  }, [flatAccess, hash, locationKey, tab, workbenchReady]);
 
   const saveDraft = useCallback(async (): Promise<boolean> => {
     if (!document) return false;
     const version = changeVersion.current;
-    setSaveState("saving");
+    setSaveState("saving"); setError(null);
     try {
       const saved = await api.saveAudioWorkflowDraft(workflowId, document, draftRevision);
-      savedDocument.current = structuredClone(saved.document);
-      setDraftRevision(saved.revision);
+      setWorkflow(saved);
+      setValidation(await api.validateAudioWorkflow(workflowId));
       const unchanged = version === changeVersion.current;
       if (unchanged) setSaveState("saved"); else setSaveState("dirty");
-      setValidation(await api.validateAudioWorkflow(workflowId));
       return unchanged;
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 409) setSaveState("conflict");
       else { setSaveState("error"); setError(errorMessage(reason, "草稿保存失败。")); }
       return false;
     }
-  }, [api, document, draftRevision, workflowId]);
+  }, [api, document, draftRevision, setValidation, workflowId]);
 
   useEffect(() => {
     const handleSaveShortcut = (event: KeyboardEvent) => {
@@ -125,31 +189,53 @@ export function WorkflowDetailPage({ api, refreshVersion }: Props) {
     changeVersion.current += 1; setDocument(next); setSaveState("dirty"); setValidationNotice(null);
   };
   const discardChanges = () => {
-    if (savedDocument.current) setDocument(structuredClone(savedDocument.current));
+    if (workflow) setDocument(structuredClone(workflow.document));
     changeVersion.current += 1;
     setSaveState("saved");
     setError(null);
   };
+  const validation = workbench?.validation;
   const publishBlocked = useMemo(() => {
     if (["dirty", "saving", "error", "conflict"].includes(saveState)) return "请先保存草稿";
-    if (!validation.valid) return "先修复图校验错误";
+    if (validating) return "正在校验草稿";
+    if (!validation?.valid) return "先修复图校验错误";
     return null;
-  }, [saveState, validation.valid]);
+  }, [saveState, validating, validation?.valid]);
+  const reloadWorkbench = async () => {
+    await load();
+    await workbenchQuery.refetch();
+  };
   const publish = async () => {
-    if (publishBlocked) return;
-    try { await api.publishAudioWorkflow(workflowId, draftRevision); await load(); }
-    catch (reason) { setError(errorMessage(reason, "发布失败，当前活动版本未改变。")); }
+    if (publishBlocked || publishing) return;
+    setPublishing(true); setError(null);
+    try { await api.publishAudioWorkflow(workflowId, draftRevision); await reloadWorkbench(); }
+    catch (reason) { setError(`发布失败。${errorMessage(reason)}`); }
+    finally { setPublishing(false); }
   };
   const restore = async (value: number) => {
-    try { await api.restoreAudioWorkflowRevision(workflowId, value, draftRevision); await load(); navigate(`/audio-workflows/${encodeURIComponent(workflowId)}/build`); }
+    try {
+      await api.restoreAudioWorkflowRevision(workflowId, value, draftRevision);
+      await reloadWorkbench();
+      navigate(workflowHref(workflowId, "build"));
+    }
     catch (reason) { setError(errorMessage(reason, "恢复历史版本失败。")); }
   };
 
-  if (loading) return <main className="workspace-page"><div className="empty-state">正在加载工作流…</div></main>;
-  if (!workflow || !document) return <main className="workspace-page"><div className="alert alert-error">{error ?? "工作流不存在"}</div></main>;
+  if (!workflow || !document) return <main className="workspace-page">
+    <Link className="builder-back-link" to="/audio-workflows">‹ 工作流列表</Link>
+    {loading ? <div className="empty-state" role="status">正在加载工作流…</div> : <div className="alert alert-error" role="alert">
+      {error ?? "工作流不存在"} <button type="button" className="text-button" onClick={() => void load()}>重试</button>
+    </div>}
+  </main>;
   const saveLabel = ({ idle: "草稿已同步", dirty: "有未保存修改", saving: "正在保存…", saved: "草稿已同步", error: "保存失败", conflict: "版本冲突" } as const)[saveState];
+  const draftSaved = saveState === "idle" || saveState === "saved";
   const hasUnsavedChanges = ["dirty", "saving", "error", "conflict"].includes(saveState);
-  const workflowNavigation = <nav className="builder-detail-navigation" aria-label="工作流页面">{tabs.map(([key, label]) => <NavLink key={key} to={`/audio-workflows/${encodeURIComponent(workflowId)}/${key}`} className={tab === key ? "active" : ""}>{label}</NavLink>)}</nav>;
+  const activeLabel = workflow.active_revision ? `活动版本 v${workflow.active_revision}` : "未发布";
+  const canSave = saveState === "dirty" || saveState === "error";
+  const testSaveAction = flatTest && <button className="secondary-button test-save-draft" disabled={!canSave} onClick={() => void saveDraft()}>
+    {saveState === "saving" ? "正在保存…" : "保存草稿"}
+  </button>;
+  const workflowNavigation = <WorkflowNavigation workflowId={workflowId} activeTab={tab} />;
   const validateDraft = async () => {
     setValidating(true); setValidationNotice(null);
     try {
@@ -160,66 +246,114 @@ export function WorkflowDetailPage({ api, refreshVersion }: Props) {
     catch (reason) { setError(errorMessage(reason, "工作流校验失败。")); }
     finally { setValidating(false); }
   };
+  const noticeError = error ?? workbench?.validationError;
+  const dismissError = () => {
+    if (error) setError(null);
+    else if (validation) setValidation(validation);
+  };
+  const notices = <>
+    {noticeError && <div className="builder-sidebar-alert alert alert-error">{noticeError}<button onClick={dismissError}>关闭</button></div>}
+    {vectorWarning && !flatAccess && <div className="builder-sidebar-alert alert alert-warning" role="status">{vectorWarning}</div>}
+    {saveState === "conflict" && <div className="builder-sidebar-alert alert alert-warning"><strong>服务器草稿已更新</strong><button className="secondary-button" onClick={() => void reloadWorkbench()}>重新载入</button></div>}
+  </>;
   const sidebarContent = <>
     <section className="builder-workflow-summary">
-      <Link className="builder-back-link" to="/audio-workflows">‹ {tab === "build" ? "所有工作流" : "工作流列表"}</Link>
-      {tab !== "build" && <>
-        <div className="builder-workflow-title"><h1>{workflow.name}</h1></div>
-        <p><code>{workflow.slug}</code></p>
-        <dl className="workflow-context-facts">
-          <div><dt>草稿修订</dt><dd>r{draftRevision}</dd></div>
-          <div><dt>活动版本</dt><dd>{workflow.active_revision ? `v${workflow.active_revision}` : "未发布"}</dd></div>
-          <div><dt>节点</dt><dd>{document.nodes.length}</dd></div>
-        </dl>
-      </>}
+      {sectionPage ? <dl className="workflow-context-facts">
+        <div><dt>节点</dt><dd>{document.nodes.length}</dd></div>
+      </dl> : <Link className="builder-back-link" to={overviewHref}>‹ 工作流详情</Link>}
     </section>
-    {error && <div className="builder-sidebar-alert alert alert-error">{error}<button onClick={() => setError(null)}>关闭</button></div>}
-    {vectorWarning && <div className="builder-sidebar-alert alert alert-warning" role="status">{vectorWarning}</div>}
-    {saveState === "conflict" && <div className="builder-sidebar-alert alert alert-warning"><strong>服务器草稿已更新</strong><button className="secondary-button" onClick={() => void load()}>重新载入</button></div>}
+    {notices}
   </>;
   const sidebarFooter = tab === "build" ? <div className="workflow-save-bar">
-    <span className={`workflow-save-status save-${saveState}`} role="status" title={`草稿 r${draftRevision}`}><i aria-hidden="true" />{saveState === "idle" || saveState === "saved" ? "已保存" : saveLabel}</span>
+    <span className={`workflow-save-status save-${saveState}`} role="status" title={`草稿 r${draftRevision}`}><i aria-hidden="true" />{draftSaved ? (desktopBuild ? "草稿已保存" : "已保存") : saveLabel}</span>
     {(["dirty", "error", "saving"].includes(saveState)) && <button className="text-button" aria-label="保存草稿" disabled={saveState === "saving"} onClick={() => void saveDraft()}>{saveState === "saving" ? "保存中" : "保存"}</button>}
   </div> : <div className="workflow-sidebar-footer">
     <div className={`builder-save-state save-${saveState}`}><i /><div><strong>{saveLabel}</strong><small>草稿 r{draftRevision}</small></div></div>
-    <button className="secondary-button" disabled={saveState !== "dirty" && saveState !== "error"} onClick={() => void saveDraft()}>{saveState === "saving" ? "正在保存…" : "保存草稿"}</button>
+    <button className="secondary-button" disabled={!canSave} onClick={() => void saveDraft()}>{saveState === "saving" ? "正在保存…" : "保存草稿"}</button>
   </div>;
+  const publishDescription = "发布后可用资源 Slug 接入 Realtime。发布失败时保留当前活动版本。";
+  const publishHeading = <h2 id={publishDraftId} ref={publishHeadingRef} tabIndex={-1}>发布当前草稿</h2>;
+  const publishButton = <button className="primary-button large-button" disabled={Boolean(publishBlocked) || publishing} onClick={() => void publish()}>{publishing ? "正在发布…" : "编译并发布"}</button>;
+  const diagnostics = validation && validation.diagnostics.length > 0 && <div className="diagnostic-list">{validation.diagnostics.map((item, index) => <div key={`${item.code}-${index}`}><strong>{item.message}</strong><small>{item.code}</small></div>)}</div>;
   const publishReview = <section className="panel publish-review">
-    <div className="panel-heading"><div><h2>发布当前草稿</h2><p>发布后可用资源 Slug 接入 Realtime。发布失败时保留当前活动版本。</p></div></div>
+    <div className="panel-heading"><div>{publishHeading}<p>{publishDescription}</p></div></div>
     <dl className="workflow-release-facts"><div><dt>草稿修订</dt><dd>r{draftRevision}</dd></div><div><dt>当前活动</dt><dd>{workflow.active_revision ? `v${workflow.active_revision}` : "未发布"}</dd></div></dl>
-    {validation.diagnostics.length ? <div className="diagnostic-list">{validation.diagnostics.map((item, index) => <div key={`${item.code}-${index}`}><strong>{item.message}</strong><small>{item.code}</small></div>)}</div> : <div className="success-block">结构校验通过，{document.nodes.length} 个节点、{document.edges.length} 条内部连线。</div>}
-    <div className="panel-actions"><button className="primary-button large-button" disabled={Boolean(publishBlocked)} onClick={() => void publish()}>编译并发布</button>{publishBlocked && <span className="blocking-reason">{publishBlocked}</span>}</div>
+    {diagnostics || (validation?.valid && <div className="success-block">结构校验通过，{document.nodes.length} 个节点、{document.edges.length} 条内部连线。</div>)}
+    <div className="panel-actions">{publishButton}{publishBlocked && <span className="blocking-reason">{publishBlocked}</span>}</div>
   </section>;
+  const overview = tab === "overview";
+  const hasNotices = Boolean(noticeError || (!flatAccess && vectorWarning) || saveState === "conflict");
+  const revisions = workbench?.revisions ?? [];
 
-  return <main className={`workspace-page workflow-detail-page workflow-sidebar-page ${tab === "build" ? "workflow-building" : ""}`}>
-    <UnsavedChangesGuard when={hasUnsavedChanges} saving={saveState === "saving"} onSave={saveDraft} onDiscard={discardChanges} />
-    <header className="workflow-phase-header"><strong title={workflow.name}>{workflow.name}</strong>{workflowNavigation}</header>
-    {tab === "build" ? <AudioGraphEditor
-      key={workflow.id}
-      api={api}
-      onEngineUpdated={updateEngine}
+  return <main className={`workspace-page workflow-detail-page workflow-sidebar-page${phaseClass}${sectionPage ? " workflow-section-page" : " workflow-building"}${desktopBuild ? " desktop-build-page" : ""}${desktopPhasePalette ? " workflow-phase-palette" : ""}${flatTest ? " vallum-test-page" : ""}${overview ? " workflow-overview-page" : ""}`}>
+    <UnsavedChangesGuard when={hasUnsavedChanges} saving={saveState === "saving"} onSave={saveDraft} onDiscard={discardChanges}
+      allowDestination={(next) => {
+        if (!vallumDesktop || next.pathname !== overviewHref || !draftPhases.includes(tab)) return false;
+        const nextTab = readWorkflowTab(new URLSearchParams(next.search).get("tab"));
+        return nextTab !== tab && draftPhases.includes(nextTab);
+      }} />
+    {desktopBuild || sectionPage ? <BuildObjectHeader name={workflow.name} slug={workflow.slug} backHref={desktopBuild ? overviewHref : "/audio-workflows"}
+      backLabel={desktopBuild ? "工作流详情" : "工作流列表"}
+      nameHref={desktopBuild ? overviewHref : undefined}
+      navigation={desktopBuild ? undefined : workflowNavigation}
+      status={desktopBuild ? sidebarFooter : <span role="status">{activeLabel} · 草稿修订 r{draftRevision} · {saveLabel}</span>}
+      action={desktopBuild ? <Link className="primary-button" to={workflowHref(workflowId, "access") + publishDraftHash}>发布</Link>
+        : overview ? <Link className="primary-button" to={workflowHref(workflowId, "build")}>编辑工作流</Link> : undefined}
+      notices={desktopBuild && hasNotices ? notices : undefined} />
+      : <header className="workflow-phase-header"><strong title={workflow.name}>{workflow.name}</strong>{workflowNavigation}</header>}
+    {overview ? <WorkflowOverview api={api} draft={workflow} refreshVersion={refreshVersion} /> : !workbench ?
+      <div className="workflow-detail-content">
+        {workbenchQuery.isError ? <div className="alert alert-error" role="alert">
+          {errorMessage(workbenchQuery.error, "工作流配置读取失败。")} <button type="button" className="text-button" onClick={() => void workbenchQuery.refetch()}>重试</button>
+        </div> : <div className="empty-state" role="status">正在加载当前标签…</div>}
+      </div> : tab === "build" ? <AudioGraphEditor
       document={document}
-      nodeTypes={nodeTypes}
-      engines={engines}
+      nodeTypes={workbench.nodeTypes}
+      engines={workbench.engines}
       vectorSpaces={vectorSpaces}
-      diagnostics={validation.diagnostics}
+      diagnostics={workbench.validation.diagnostics}
+      desktopLayout={desktopBuild}
       sidebarOpen={sidebarOpen}
       sidebarContent={sidebarContent}
       sidebarFooter={sidebarFooter}
       toolbarContent={<h2>流程画布</h2>}
-      testHref={`/audio-workflows/${encodeURIComponent(workflowId)}/test`}
+      testHref={workflowHref(workflowId, "test")}
       onValidate={validateDraft}
       validating={validating}
       validationNotice={validationNotice}
       validationBlockedReason={hasUnsavedChanges ? "请先保存当前草稿，再校验已保存的版本" : undefined}
       onSidebarOpenChange={setSidebarOpen}
       onChange={change}
-    /> : <div className={`workflow-detail-layout ${sidebarOpen ? "palette-open" : "palette-closed"}`}>
-      <WorkbenchSidebar open={sidebarOpen} expandedTitle="工作流工具" collapsedTitle="工作流" ariaLabel="工作流侧栏" content={sidebarContent} footer={sidebarFooter} onOpenChange={setSidebarOpen} />
-      <section className={`workflow-detail-content ${tab === "history" ? "object-history-content" : ""}`}>
+    /> : flatAccess ? <div className="workflow-access-flat">
+      {hasNotices && notices}
+      <section className="access-release">
+        {publishHeading}
+        <p>{publishDescription}</p>
+        <div role="status" className={`access-validation${publishBlocked ? "" : " is-valid"}`}>
+          {publishBlocked ?? `结构校验通过 · ${document.nodes.length} 个节点 · ${document.edges.length} 条内部连线`}
+        </div>
+        {draftSaved && diagnostics}
+        <div className="access-release-actions">
+          {publishButton}
+          <button className="text-button" disabled={!canSave || publishing} onClick={() => void saveDraft()}>{saveState === "saving" ? "正在保存…" : "保存草稿"}</button>
+        </div>
+      </section>
+      <DeploymentPanel targetType="audio_workflow" slug={workflow.slug} activeRevision={workflow.active_revision} flat />
+    </div> : <div className={`workflow-detail-layout ${sidebarOpen ? "palette-open" : "palette-closed"}`}>
+      {!flatTest && <WorkbenchSidebar open={sidebarOpen} expandedTitle="工作流工具" collapsedTitle="工作流" ariaLabel="工作流侧栏" content={sidebarContent} footer={sidebarFooter} onOpenChange={setSidebarOpen} />}
+      <section key={tab} className={`workflow-detail-content ${tab === "history" ? "object-history-content" : ""}`}>
+        {flatTest && hasNotices && notices}
         {tab === "access" && <div className="workflow-access-content">{publishReview}<DeploymentPanel targetType="audio_workflow" slug={workflow.slug} activeRevision={workflow.active_revision} /></div>}
         {tab === "test" && <div className="workflow-test-content">
-          {workflow.active_revision === null ? <section className="panel test-prerequisite"><p className="eyebrow">REALTIME TEST</p><h2>发布后开始测试</h2><p>请先在接入页编译并发布活动版本，发布后即可使用资源 Slug 开始测试。</p><button className="secondary-button" onClick={() => navigate(`/audio-workflows/${encodeURIComponent(workflowId)}/access`)}>前往接入配置</button></section> : <RealtimeTestPanel api={api} model={workflow.slug} workflowKind="transcription" canTest blockedReason="" />}
+          {workflow.active_revision === null ? <section className="panel test-prerequisite">
+            <div className="test-prerequisite-heading">
+              <div><p className="eyebrow">REALTIME TEST</p><h2>发布后开始测试</h2></div>
+              {testSaveAction}
+            </div>
+            <p>请先在接入页编译并发布活动版本，发布后即可使用资源 Slug 开始测试。</p>
+            <button className="secondary-button" onClick={() => navigate(workflowHref(workflowId, "access"))}>前往接入配置</button>
+          </section> : <RealtimeTestPanel api={api} model={workflow.slug} workflowKind="transcription" canTest desktopLayout={desktop}
+            nodeCount={flatTest ? document.nodes.length : undefined} headerAction={testSaveAction} />}
         </div>}
         {tab === "history" && <section className="panel object-history-panel">
           <div className="panel-heading"><div><h2>发布历史</h2><p>恢复版本会创建新草稿，不会替换活动会话。</p></div></div>

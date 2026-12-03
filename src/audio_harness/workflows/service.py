@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+from datetime import datetime
 
 from audio_harness.engines.pool import InferencerPool
 from audio_harness.workflows.compiler import (
@@ -34,6 +35,7 @@ class ActiveAudioWorkflow:
     revision: int
     document: AudioWorkflowDocument
     plan: CompiledAudioGraph
+    activated_at: datetime | None = None
 
 
 class ActiveAudioWorkflowRegistry:
@@ -187,6 +189,7 @@ class AudioWorkflowService:
                 revision=stored.revision,
                 document=stored.document,
                 plan=plan,
+                activated_at=stored.activated_at,
             )
             previous = self._registry.set(active)
             if previous is not None:
@@ -253,4 +256,5 @@ class AudioWorkflowService:
             revision=stored.revision,
             document=stored.document,
             plan=restore_audio_graph(stored.document, stored.compiled_plan),
+            activated_at=stored.activated_at,
         )

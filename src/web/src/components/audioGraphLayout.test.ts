@@ -1,11 +1,11 @@
 import type { Edge, Node } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 
-import { hasNodeCollisions, layoutAudioGraph, needsAutoLayout, orderOutputPorts, orthogonalPath, routeAudioGraph, routeIntersectsNode } from "./audioGraphLayout";
+import { hasNodeCollisions, layoutAudioGraph, needsAutoLayout, orderOutputPorts, orthogonalPath, routeAudioGraph, routeAudioGraphPaths, routeIntersectsNode } from "./audioGraphLayout";
 import { routingPortKey, type PortOffsets } from "./graphLayout";
 
-function node(id: string, x = 0, y = 0, height = 160): Node {
-  return { id, position: { x, y }, data: {}, measured: { width: 244, height } };
+function node(id: string, x = 0, y = 0, height = 160, width = 244): Node {
+  return { id, position: { x, y }, data: {}, measured: { width, height } };
 }
 
 function edge(id: string, source: string, target: string, sourceHandle = "out", targetHandle = "in"): Edge {
@@ -114,9 +114,85 @@ describe("audio graph layout", () => {
     expect(routeAudioGraph(nodes, edges, offsets).has("source-target")).toBe(false);
   });
 
+  it("shortens the stem in a tight gap and leaves no settled route for a covered handle", () => {
+    const source = node("source");
+    const target = node("target", 600, 100);
+    const edges = [edge("tight", source.id, target.id)];
+    const offsets = measuredPorts([source, target], edges);
+    const obstacle = node("obstacle", 270, 0, 200);
+    const route = routeAudioGraph([source, obstacle, target], edges, offsets, true).get("tight")!;
+
+    expect(route[1]).toEqual({ x: 270, y: 74 });
+    expect(routeIntersectsNode(route, obstacle)).toBe(false);
+    expect(routeAudioGraph([source, node("obstacle", 250), target], edges, offsets, true).has("tight")).toBe(false);
+  });
+
+  it.each([true, false])("preserves horizontal stems in the saved complete voice graph (Bézier: %s)", (bezier) => {
+    const geometry = [
+      ["$input", -112, 40, 113], ["physical-vad", 240, 40, 185], ["semantic-vad", 520, 40, 161], ["asr", 916, 37, 137],
+      ["interim-vad", 240, 360, 185], ["interim-asr", 520, 360, 137], ["embedding", 800, 240, 113], ["search", 1080, 240, 113],
+      ["diarization", 800, 400, 137], ["speaker-asr", 1080, 400, 137], ["clustering", 1080, 560, 113], ["$outputs", 1432, 240, 329],
+    ] as const;
+    const nodes = geometry.map(([id, x, y, height]) => node(id, x, y, height, 232));
+    const outputs = [
+      ["primary_transcript", "asr", 90], ["speech_started", "physical-vad", 138], ["speech_stopped", "semantic-vad", 114],
+      ["turn_progress", "semantic-vad", 138], ["vector_search", "search", 90], ["interim_transcript", "interim-asr", 90],
+      ["diarization_local", "diarization", 114], ["speaker_transcript", "speaker-asr", 114], ["diarization_cluster", "clustering", 90],
+    ] as const;
+    const edges = outputs.map(([id, source]) => edge(id, source, "$outputs", id, id));
+    const offsets = new Map<string, { x: number; y: number }>(outputs.flatMap(([id, source, y], index) => [
+      [routingPortKey(source, "output", id), { x: 236, y }],
+      [routingPortKey("$outputs", "input", id), { x: -4, y: 90 + index * 24 }],
+    ] as const));
+    const routes = routeAudioGraph(nodes, edges, offsets, bezier);
+
+    expect(routes.size).toBe(outputs.length);
+    for (const id of ["interim_transcript", "turn_progress", "diarization_local"]) {
+      const route = routes.get(id)!;
+      expect(route.length, id).toBeGreaterThan(2);
+      expect(route[1].y, id).toBe(route[0].y);
+      expect(route[1].x - route[0].x, id).toBeGreaterThanOrEqual(24);
+      expect(route.at(-2)!.y, id).toBe(route.at(-1)!.y);
+      expect(route.at(-1)!.x - route.at(-2)!.x, id).toBeGreaterThanOrEqual(24);
+      expect(Math.max(...route.slice(0, -1).map(point => point.x)), id).toBeLessThanOrEqual(route.at(-1)!.x - 24);
+      for (const card of nodes) expect(routeIntersectsNode(route, card), `${id} crosses ${card.id}`).toBe(false);
+    }
+  });
+
+  it("uses a direct forward Bézier for a clear branch and detours when its curve reaches another node", () => {
+    const nodes = [node("source", 0, 100), node("target", 700, 400)];
+    const edges = [edge("source-target", "source", "target")];
+    const offsets = measuredPorts(nodes, edges);
+    expect(routeAudioGraph(nodes, edges, offsets, true).get("source-target")).toEqual([
+      { x: 256, y: 174 }, { x: 688, y: 474 },
+    ]);
+
+    const obstacle = node("obstacle", 390, 300, 80);
+    const detour = routeAudioGraph([...nodes, obstacle], edges, offsets, true).get("source-target")!;
+    expect(detour.length).toBeGreaterThan(2);
+    expect(routeIntersectsNode(detour, obstacle, 1)).toBe(false);
+    expect(orthogonalPath(detour, 64, true)).toContain(" C ");
+    expect(orthogonalPath(detour, 64, true)).not.toContain(" Q ");
+  });
+
   it("renders orthogonal bends with a large adaptive radius", () => {
     expect(orthogonalPath([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 100, y: 40 }]))
       .toBe("M 0 0 L 26 0 Q 40 0 40 14 L 40 26 Q 40 40 54 40 L 100 40");
+  });
+
+  it("checks the rendered curve and shrinks a bend that would cut into a card", () => {
+    const points = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 40 }, { x: 100, y: 40 }];
+    const safe = orthogonalPath(points, 14, true, [{ left: 34, right: 39, top: 1, bottom: 12 }]);
+    expect(safe).toMatch(/^M 0 0 L 3[3-9](\.\d+)? 0 C /);
+    expect(safe).toMatch(/ L 100 40$/);
+    expect(orthogonalPath(points, 14, true)).toMatch(/^M 0 0 L 26 0 C /);
+  });
+
+  it("renders a direct Bézier between the measured port centers", () => {
+    const nodes = [node("source", 0, 100), node("target", 700, 400)];
+    const edges = [edge("source-target", "source", "target")];
+    const paths = routeAudioGraphPaths(nodes, edges, measuredPorts(nodes, edges));
+    expect(paths.get("source-target")).toBe("M 256 174 C 472 174 472 474 688 474");
   });
 
   it("produces deterministic separated routes for a dense output fan-in", async () => {
