@@ -29,19 +29,19 @@ import {
 } from "../features/voiceAgents/voiceAgentGraphModel";
 import { useVoiceAgentWorkflowInterface } from "../features/voiceAgents/useVoiceAgentWorkflowInterface";
 import { AgentBackendBindingFields } from "./AgentBackendBindingFields";
-import { EngineQuickView } from "./EngineQuickView";
+import { EngineDetailLink } from "../features/engines/EngineDetailLink";
 import { EngineModelPicker } from "./EngineModelPicker";
 import { PresetVoicePicker } from "./PresetVoicePicker";
 import { SpeakerContextFields } from "./SpeakerContextFields";
 import { VoiceAgentPromptTemplates } from "./VoiceAgentPromptTemplates";
 import { WorkbenchSidebar } from "./WorkbenchSidebar";
+import { WorkflowUiIcon } from "./WorkflowUiIcon";
 import { isCompactWorkbench, useInspectorFocus } from "./useInspectorFocus";
 import { vars } from "../styles/theme.css";
 import { collectGraphPortOffsets, layoutGraph, type PortOffsets } from "./graphLayout";
 
 interface Props {
   api: AudioHarnessApi;
-  onEngineUpdated: (engine: EngineAsset) => void;
   definition: VoiceAgentDefinition;
   workflows: AudioWorkflow[];
   engines: EngineAsset[];
@@ -51,6 +51,7 @@ interface Props {
   agentBackendContextPreviewStale?: boolean;
   speakerContextPreview?: string | null;
   speakerContextPreviewStale?: boolean;
+  desktopLayout: boolean;
   sidebarOpen: boolean;
   sidebarContent?: ReactNode;
   sidebarFooter?: ReactNode;
@@ -96,14 +97,15 @@ export function VoiceAgentGraphEditor(props: Props) {
 }
 
 function VoiceAgentGraphEditorInner({
-  api, onEngineUpdated, definition, workflows, engines, backends, diagnostics, agentBackendContextPreview, agentBackendContextPreviewStale, speakerContextPreview, speakerContextPreviewStale,
-  sidebarOpen, sidebarContent, sidebarFooter, toolbarContent, onSidebarOpenChange, onChange,
+  api, definition, workflows, engines, backends, diagnostics, agentBackendContextPreview, agentBackendContextPreviewStale, speakerContextPreview, speakerContextPreviewStale,
+  desktopLayout, sidebarOpen, sidebarContent, sidebarFooter, toolbarContent, onSidebarOpenChange, onChange,
 }: Props) {
   const workflowInterface = useVoiceAgentWorkflowInterface(api, definition.audio_workflow_id);
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [selectedId, setSelectedId] = useState<VoiceAgentNodeId | null>(null);
   const [inspectorTab, setInspectorTab] = useState("basic");
-  const focusSidebar = useInspectorFocus(selectedId);
+  const fitButton = useRef<HTMLButtonElement>(null);
+  const focusSidebar = useInspectorFocus(selectedId, desktopLayout ? fitButton : undefined);
   const selectNode = (id: string) => { setSelectedId(id as VoiceAgentNodeId); if (isCompactWorkbench()) onSidebarOpenChange(false); };
   const [layoutError, setLayoutError] = useState<string | null>(null);
   const nodesInitialized = useNodesInitialized();
@@ -140,20 +142,21 @@ function VoiceAgentGraphEditorInner({
       });
       setPositions(Object.fromEntries(layouted.map((node) => [node.id, node.position])));
       setLayoutError(null);
-      window.requestAnimationFrame(() => void fitView({ padding: 0.14, duration: 260, minZoom: 0.45, maxZoom: 1 }));
+      window.requestAnimationFrame(() => void fitView({ padding: 0.14, duration: 260, minZoom: desktopLayout ? 0.35 : 0.45, maxZoom: 1 }));
     } catch (reason) {
       setLayoutError(reason instanceof Error ? `自动排列失败：${reason.message}` : "自动排列失败，请稍后重试。");
     }
-  }, [edges, fitView, nodes, readPortOffsets]);
+  }, [desktopLayout, edges, fitView, nodes, readPortOffsets]);
 
   useEffect(() => {
-    if (!nodesInitialized) return;
+    // 白垣桌面使用固定拓扑的初始位置，让首次取景在节点测量后一次完成。
+    if (desktopLayout || !nodesInitialized) return;
     const signature = `${nodes.map((node) => node.id).join("|")}::${edges.map((edge) => edge.id).join("|")}`;
     if (lastAutoLayoutSignature.current === signature) return;
     lastAutoLayoutSignature.current = signature;
     const frame = window.requestAnimationFrame(() => void arrangeGraph());
     return () => window.cancelAnimationFrame(frame);
-  }, [arrangeGraph, edges, nodes, nodesInitialized]);
+  }, [arrangeGraph, desktopLayout, edges, nodes, nodesInitialized]);
 
   const responsesEngines = engines.filter((item) => item.enabled && item.api === "responses");
   const ttsEngines = engines.filter((item) => item.enabled && item.api === "qwen_tts_duplex");
@@ -175,19 +178,23 @@ function VoiceAgentGraphEditorInner({
   });
 
   useEffect(() => {
+    if (desktopLayout) return;
     const frame = window.requestAnimationFrame(() => void fitView({ padding: .12, minZoom: .35, maxZoom: 1 }));
     return () => window.cancelAnimationFrame(frame);
-  }, [fitView, sidebarOpen]);
+  }, [desktopLayout, fitView, sidebarOpen]);
 
   const selectedNode = nodes.find(node => node.id === selectedId);
+  const typeLegend = <div className="agent-type-legend" aria-label="智能体端口类型"><span className="agent-type-audio">连续音频</span><span className="agent-type-speech">合成音频块</span><span className="agent-type-text">文本 / 结果</span><span className="agent-type-unknown">接口类型待确认</span></div>;
   return <div className={`audio-builder voice-agent-builder agent-workbench ${selectedId ? "agent-inspector-open" : ""} ${sidebarOpen ? "palette-open" : "palette-closed"}`}>
     <WorkbenchSidebar open={sidebarOpen} expandedTitle="智能体工具" collapsedTitle="智能体" ariaLabel="语音智能体侧栏" content={<div className="agent-sidebar-content"><div className="agent-object-context">{sidebarContent}</div><section className="agent-node-library"><h2>节点</h2><p>固定拓扑 · {nodes.length} 个节点</p><div className="agent-library-scroll" tabIndex={0} role="region" aria-label="智能体节点目录">{[...nodes].sort((a, b) => libraryOrder.indexOf(a.id) - libraryOrder.indexOf(b.id)).map(node => <button type="button" key={node.id} aria-pressed={selectedId === node.id} onClick={() => selectNode(node.id)}><AgentIcon id={node.id} small />{node.data.subtitle}</button>)}</div></section></div>} footer={sidebarFooter} onOpenChange={(open) => { if (open && isCompactWorkbench()) { setSelectedId(null); focusSidebar(); } onSidebarOpenChange(open); }} />
     <section className="agent-stage">
       <header className="agent-toolbar">
-        {sidebarOpen && <button className="icon-button" aria-label="收起语音智能体侧栏" onClick={() => onSidebarOpenChange(false)}>‹</button>}
+        {!desktopLayout && sidebarOpen && <button className="icon-button" aria-label="收起语音智能体侧栏" onClick={() => onSidebarOpenChange(false)}>‹</button>}
+        {desktopLayout && <h2>智能体画布</h2>}
         {toolbarContent}<p className="agent-canvas-summary">固定拓扑 · {nodes.length} 个节点</p>
+        {desktopLayout && <button className="text-button agent-fit-view" ref={fitButton} onClick={() => void fitView({ padding: .12, maxZoom: 1 })}><WorkflowUiIcon name="fit-view" />适应视图</button>}
       </header>
-      <div className="agent-type-legend" aria-label="智能体端口类型"><span className="agent-type-audio">连续音频</span><span className="agent-type-speech">合成音频块</span><span className="agent-type-text">文本 / 结果</span><span className="agent-type-unknown">接口类型待确认</span></div>
+      {!desktopLayout && typeLegend}
       <section className="audio-canvas panel" aria-label="语音智能体构建画布">
         {layoutError && <div className="graph-toast">{layoutError}</div>}
         <ReactFlow
@@ -215,12 +222,13 @@ function VoiceAgentGraphEditorInner({
           edgesReconnectable={false}
           deleteKeyCode={null}
           fitView
-          fitViewOptions={{ padding: 0.12 }}
+          fitViewOptions={desktopLayout ? { padding: 0.12, maxZoom: 1 } : { padding: 0.12 }}
           minZoom={0.35}
           maxZoom={1.5}
         >
-          <Controls showInteractive={false}><ControlButton aria-label="自动排列" title="自动排列" onClick={() => void arrangeGraph()}>↔</ControlButton></Controls>
+          <Controls position={desktopLayout ? "bottom-right" : "bottom-left"} showInteractive={false}><ControlButton aria-label="自动排列" title="自动排列" onClick={() => void arrangeGraph()}>↔</ControlButton></Controls>
         </ReactFlow>
+        {desktopLayout && typeLegend}
       </section>
     </section>
         {selectedId && selectedNode && <aside className="audio-inspector panel" aria-label="智能体节点配置面板" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setSelectedId(null); } }}>
@@ -229,8 +237,8 @@ function VoiceAgentGraphEditorInner({
           <Tabs.List className="agent-inspector-tab-list" aria-label="智能体节点属性"><Tabs.Trigger value="basic">基础配置</Tabs.Trigger><Tabs.Trigger value="ports">输入与输出</Tabs.Trigger></Tabs.List>
           <Tabs.Content value="basic" className="audio-inspector-body">
             {selectedId === "workflow" && <div className="agent-node-fields"><label><span>语音工作流</span><select aria-label="语音工作流" value={definition.audio_workflow_id} onChange={(event) => onChange({ ...definition, audio_workflow_id: event.target.value })}><option value="">未绑定</option>{workflows.filter((item) => item.active_revision !== null).map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name} · v{workflow.active_revision}</option>)}</select><small>仅引用已发布版本；后续发布不会热改当前智能体版本。</small></label><SpeakerContextFields definition={definition} workflowInterface={workflowInterface} contextPreview={speakerContextPreview} contextPreviewStale={speakerContextPreviewStale} onChange={onChange} /></div>}
-            {selectedId === "responses" && <div className="agent-node-fields agent-response-fields"><label><span>执行引擎</span><select aria-label="Responses 引擎" value={definition.responses_engine_id ?? ""} onChange={(event) => onChange({ ...definition, responses_engine_id: event.target.value || null })}><option value="">未绑定</option>{definition.responses_engine_id && !responsesEngines.some((engine) => engine.id === definition.responses_engine_id) && <option value={definition.responses_engine_id} disabled>{engines.find((engine) => engine.id === definition.responses_engine_id)?.name ?? definition.responses_engine_id} · 当前不可用</option>}{responsesEngines.map((engine) => <option key={engine.id} value={engine.id}>{engine.name} · {engine.status}</option>)}</select></label><div className="agent-model-fields"><EngineQuickView api={api} engineId={definition.responses_engine_id} onUpdated={onEngineUpdated} /><EngineModelPicker label="模型" api={api} engine={selectedResponsesEngine} value={responseConfig.model} onChange={(model) => onChange({ ...definition, responses: { ...responseConfig, model } })} /></div><VoiceAgentPromptTemplates currentInstructions={responseConfig.instructions} onApply={(instructions) => onChange({ ...definition, responses: { ...responseConfig, instructions } })} /><label><span>系统提示词</span><textarea aria-label="系统提示词" value={responseConfig.instructions} onChange={(event) => onChange({ ...definition, responses: { ...responseConfig, instructions: event.target.value } })} /></label><p className="agent-response-note">声纹身份规则在「语音工作流」节点内单独配置；这里仅定义通用回复策略。</p></div>}
-            {selectedId === "tts" && <div className="agent-node-fields"><label><span>TTS 引擎</span><select value={definition.tts_engine_id ?? ""} onChange={(event) => onChange({ ...definition, tts_engine_id: event.target.value || null })}><option value="">未绑定</option>{definition.tts_engine_id && !ttsEngines.some((engine) => engine.id === definition.tts_engine_id) && <option value={definition.tts_engine_id} disabled>{engines.find((engine) => engine.id === definition.tts_engine_id)?.name ?? definition.tts_engine_id} · 当前不可用</option>}{ttsEngines.map((engine) => <option key={engine.id} value={engine.id}>{engine.name} · {engine.status}</option>)}</select></label><EngineQuickView api={api} engineId={definition.tts_engine_id} onUpdated={onEngineUpdated} /><label><span>默认音色</span><select value={ttsConfig.default_voice} onChange={(event) => onChange({ ...definition, tts: { ...ttsConfig, default_voice: event.target.value } })}><option value="">请选择</option>{voices.map((voice) => <option key={voice}>{voice}</option>)}</select></label><div className="agent-node-fields"><div className="tag-editor"><div>{voices.map((voice) => <button type="button" key={voice} onClick={() => removeVoice(voice)}>{voice}<span>×</span></button>)}</div></div><PresetVoicePicker api={api} engine={selectedTtsEngine} onAdd={(value) => { if (voices.includes(value)) return; onChange({ ...definition, tts: { ...ttsConfig, allowed_voices: [...voices, value], default_voice: ttsConfig.default_voice || value } }); }} /></div></div>}
+            {selectedId === "responses" && <div className="agent-node-fields agent-response-fields"><label><span>执行引擎</span><select aria-label="Responses 引擎" value={definition.responses_engine_id ?? ""} onChange={(event) => onChange({ ...definition, responses_engine_id: event.target.value || null })}><option value="">未绑定</option>{definition.responses_engine_id && !responsesEngines.some((engine) => engine.id === definition.responses_engine_id) && <option value={definition.responses_engine_id} disabled>{engines.find((engine) => engine.id === definition.responses_engine_id)?.name ?? definition.responses_engine_id} · 当前不可用</option>}{responsesEngines.map((engine) => <option key={engine.id} value={engine.id}>{engine.name} · {engine.status}</option>)}</select></label><div className="agent-model-fields"><EngineDetailLink engineId={definition.responses_engine_id} /><EngineModelPicker label="模型" api={api} engine={selectedResponsesEngine} value={responseConfig.model} onChange={(model) => onChange({ ...definition, responses: { ...responseConfig, model } })} /></div><VoiceAgentPromptTemplates currentInstructions={responseConfig.instructions} onApply={(instructions) => onChange({ ...definition, responses: { ...responseConfig, instructions } })} /><label><span>系统提示词</span><textarea aria-label="系统提示词" value={responseConfig.instructions} onChange={(event) => onChange({ ...definition, responses: { ...responseConfig, instructions: event.target.value } })} /></label><p className="agent-response-note">声纹身份规则在「语音工作流」节点内单独配置；这里仅定义通用回复策略。</p></div>}
+            {selectedId === "tts" && <div className="agent-node-fields"><label><span>TTS 引擎</span><select value={definition.tts_engine_id ?? ""} onChange={(event) => onChange({ ...definition, tts_engine_id: event.target.value || null })}><option value="">未绑定</option>{definition.tts_engine_id && !ttsEngines.some((engine) => engine.id === definition.tts_engine_id) && <option value={definition.tts_engine_id} disabled>{engines.find((engine) => engine.id === definition.tts_engine_id)?.name ?? definition.tts_engine_id} · 当前不可用</option>}{ttsEngines.map((engine) => <option key={engine.id} value={engine.id}>{engine.name} · {engine.status}</option>)}</select></label><EngineDetailLink engineId={definition.tts_engine_id} /><label><span>默认音色</span><select value={ttsConfig.default_voice} onChange={(event) => onChange({ ...definition, tts: { ...ttsConfig, default_voice: event.target.value } })}><option value="">请选择</option>{voices.map((voice) => <option key={voice}>{voice}</option>)}</select></label><div className="agent-node-fields"><div className="tag-editor"><div>{voices.map((voice) => <button type="button" key={voice} onClick={() => removeVoice(voice)}>{voice}<span>×</span></button>)}</div></div><PresetVoicePicker api={api} engine={selectedTtsEngine} onAdd={(value) => { if (voices.includes(value)) return; onChange({ ...definition, tts: { ...ttsConfig, allowed_voices: [...voices, value], default_voice: ttsConfig.default_voice || value } }); }} /></div></div>}
             {selectedId === "backend" && <AgentBackendBindingFields api={api} backends={backends} definition={definition} contextPreview={agentBackendContextPreview} contextPreviewStale={agentBackendContextPreviewStale} onChange={onChange} />}
             {selectedId === "$input" && <p className="agent-boundary-copy">Realtime 会话提供用户语音输入，固定拓扑的输入端口不可修改。</p>}
             {selectedId === "$output" && <p className="agent-boundary-copy">通过 Realtime 会话输出合成语音，固定拓扑的输出端口不可修改。</p>}

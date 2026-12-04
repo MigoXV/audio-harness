@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -9,7 +9,7 @@ from audio_harness.engines.models import EngineApi, EngineKind, EngineProtocol, 
 from audio_harness.schemas.base import StrictSchema
 
 
-class EngineCreate(StrictSchema):
+class EngineTransferEntry(StrictSchema):
     slug: str = Field(min_length=1, max_length=100, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     name: str = Field(min_length=1, max_length=200)
     kind: EngineKind
@@ -21,11 +21,8 @@ class EngineCreate(StrictSchema):
     credential_env: str | None = Field(default=None, min_length=1, max_length=200, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     api_key: str | None = Field(default=None, min_length=1, max_length=8192)
     enabled: bool = True
-    status: EngineStatus = EngineStatus.UNKNOWN
     image: str | None = Field(default=None, max_length=500)
     description: str | None = None
-    status_basis: str | None = None
-    status_observed_at: datetime | None = None
     source: str | None = Field(default=None, max_length=500)
     details: dict[str, Any] = Field(default_factory=dict)
 
@@ -36,6 +33,30 @@ class EngineCreate(StrictSchema):
         if not value or "${" in value:
             raise ValueError("字段为空或包含未展开的环境变量")
         return value
+
+
+class EngineCreate(EngineTransferEntry):
+    status: EngineStatus = EngineStatus.UNKNOWN
+    status_basis: str | None = None
+    status_observed_at: datetime | None = None
+
+
+class EngineTransferDocument(StrictSchema):
+    format: Literal["audio-harness.engine-catalog"]
+    version: Literal[1]
+    engines: list[EngineTransferEntry]
+
+    @field_validator("version", mode="before")
+    @classmethod
+    def require_integer_version(cls, value: Any) -> Any:
+        if type(value) is not int:
+            raise ValueError("文件版本必须是整数")
+        return value
+
+
+class EngineImportResult(StrictSchema):
+    imported: int
+    skipped_builtin: int | None = None
 
 
 class EnginePatch(StrictSchema):

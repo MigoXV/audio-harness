@@ -22,6 +22,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engines/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Engines */
+        get: operations["export_engines_api_v1_engines_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engines/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Engines */
+        post: operations["import_engines_api_v1_engines_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/engines/{engine_id}": {
         parameters: {
             query?: never;
@@ -1543,22 +1577,29 @@ export interface components {
              * @default true
              */
             enabled: boolean;
-            /** @default unknown */
-            status: components["schemas"]["EngineStatus"];
             /** Image */
             image?: string | null;
             /** Description */
             description?: string | null;
-            /** Status Basis */
-            status_basis?: string | null;
-            /** Status Observed At */
-            status_observed_at?: string | null;
             /** Source */
             source?: string | null;
             /** Details */
             details?: {
                 [key: string]: unknown;
             };
+            /** @default unknown */
+            status: components["schemas"]["EngineStatus"];
+            /** Status Basis */
+            status_basis?: string | null;
+            /** Status Observed At */
+            status_observed_at?: string | null;
+        };
+        /** EngineImportResult */
+        EngineImportResult: {
+            /** Imported */
+            imported: number;
+            /** Skipped Builtin */
+            skipped_builtin?: number | null;
         };
         /**
          * EngineKind
@@ -1702,6 +1743,60 @@ export interface components {
          * @enum {string}
          */
         EngineStatus: "unknown" | "checking" | "healthy" | "unhealthy" | "stale" | "disabled" | "observed_running" | "confirmed_running" | "unavailable" | "inactive";
+        /** EngineTransferDocument */
+        EngineTransferDocument: {
+            /**
+             * Format
+             * @constant
+             */
+            format: "audio-harness.engine-catalog";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /** Engines */
+            engines: components["schemas"]["EngineTransferEntry"][];
+        };
+        /** EngineTransferEntry */
+        EngineTransferEntry: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["EngineKind"];
+            api: components["schemas"]["EngineApi"];
+            /** @default grpc */
+            protocol: components["schemas"]["EngineProtocol"];
+            /** Target */
+            target: string;
+            /**
+             * Connect Timeout Seconds
+             * @default 10
+             */
+            connect_timeout_seconds: number;
+            /** Request Timeout Seconds */
+            request_timeout_seconds?: number | null;
+            /** Credential Env */
+            credential_env?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Image */
+            image?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         /** EngineUsageRead */
         EngineUsageRead: {
             /** Engine Id */
@@ -2209,6 +2304,14 @@ export interface components {
         };
         /** SpeakerClusteringNode */
         SpeakerClusteringNode: {
+            /** Engine Id */
+            engine_id?: string | null;
+            /**
+             * Execution
+             * @default engine
+             * @enum {string}
+             */
+            execution: "engine" | "dummy";
             /** Id */
             id: string;
             /**
@@ -2216,8 +2319,6 @@ export interface components {
              * @enum {string}
              */
             kind: "speaker_clustering";
-            /** Engine Id */
-            engine_id?: string | null;
             config?: components["schemas"]["SpeakerClusteringNodeConfig"];
             /** @default fail_open */
             failure_policy: components["schemas"]["FailurePolicy"];
@@ -2301,6 +2402,14 @@ export interface components {
         };
         /** SpeakerDiarizationNode */
         SpeakerDiarizationNode: {
+            /** Engine Id */
+            engine_id?: string | null;
+            /**
+             * Execution
+             * @default engine
+             * @enum {string}
+             */
+            execution: "engine" | "dummy";
             /** Id */
             id: string;
             /**
@@ -2308,8 +2417,6 @@ export interface components {
              * @enum {string}
              */
             kind: "speaker_diarization";
-            /** Engine Id */
-            engine_id?: string | null;
             config?: components["schemas"]["SpeakerDiarizationNodeConfig"];
         };
         /** SpeakerDiarizationNodeConfig */
@@ -2666,6 +2773,11 @@ export interface components {
         /** WorkflowSettingsRead */
         WorkflowSettingsRead: {
             /**
+             * Realtime Finish Timeout Seconds
+             * @default 120
+             */
+            realtime_finish_timeout_seconds: number;
+            /**
              * Min Chunk Bytes
              * @default 640
              */
@@ -2715,6 +2827,11 @@ export interface components {
         };
         /** WorkflowSettingsUpdate */
         WorkflowSettingsUpdate: {
+            /**
+             * Realtime Finish Timeout Seconds
+             * @default 120
+             */
+            realtime_finish_timeout_seconds: number;
             /**
              * Min Chunk Bytes
              * @default 640
@@ -2823,6 +2940,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EngineRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_engines_api_v1_engines_export_get: {
+        parameters: {
+            query?: {
+                include_api_keys?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineTransferDocument"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_engines_api_v1_engines_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngineTransferDocument"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineImportResult"];
                 };
             };
             /** @description Validation Error */

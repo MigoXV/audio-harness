@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from audio_harness.engines.models import EngineSnapshot
+from audio_harness.engines.models import EngineProtocol, EngineSnapshot
 from audio_harness.database.models import (
     AudioWorkflow,
     AudioWorkflowActivation,
@@ -20,7 +20,8 @@ from audio_harness.database.models import (
     utc_now,
 )
 from audio_harness.database.mappers import asset_data
-from audio_harness.workflows.models import AudioWorkflowDocument, default_audio_workflow
+from audio_harness.workflows.models import AudioWorkflowDocument, SpeakerExecutionNode, default_audio_workflow
+from audio_harness.workflows.speaker_execution import normalize_legacy_speaker_bindings
 
 
 class AudioWorkflowRepositoryError(Exception):
@@ -85,6 +86,24 @@ class AudioWorkflowRepository:
             models = (await session.execute(select(EngineAsset))).scalars().all()
         return {model.id: asset_data(model) for model in models}
 
+    @staticmethod
+    async def _normalize_draft(
+        session: AsyncSession,
+        document: AudioWorkflowDocument,
+    ) -> AudioWorkflowDocument:
+        engine_ids = {
+            node.engine_id for node in document.nodes
+            if isinstance(node, SpeakerExecutionNode) and node.engine_id is not None
+        }
+        if not engine_ids:
+            return document
+        engines = await session.scalars(select(EngineAsset).where(
+            EngineAsset.id.in_(engine_ids), EngineAsset.protocol == EngineProtocol.DUMMY,
+        ))
+        return normalize_legacy_speaker_bindings(
+            document, {engine.id: asset_data(engine) for engine in engines},
+        )
+
     async def list(self) -> tuple[AudioWorkflowSummary, ...]:
         async with self._session_factory() as session:
             rows = (
@@ -134,26 +153,19 @@ class AudioWorkflowRepository:
         document: AudioWorkflowDocument | None = None,
     ) -> AudioWorkflowSummary:
         now = utc_now()
-        workflow = AudioWorkflow(
-            id=str(uuid4()),
-            slug=slug,
-            name=name,
-            description=description,
-            draft_revision=1,
-            draft_document=(document or default_audio_workflow()).model_dump(mode="json"),
-            created_at=now,
-            updated_at=now,
-        )
-        activation = AudioWorkflowActivation(
-            audio_workflow_id=workflow.id,
-            active_revision_id=None,
-            updated_at=now,
-        )
         try:
             async with self._session_factory() as session:
+                draft = await self._normalize_draft(session, document or default_audio_workflow())
+                workflow = AudioWorkflow(
+                    id=str(uuid4()), slug=slug, name=name, description=description,
+                    draft_revision=1, draft_document=draft.model_dump(mode="json"),
+                    created_at=now, updated_at=now,
+                )
                 session.add(workflow)
                 await session.flush()
-                session.add(activation)
+                session.add(AudioWorkflowActivation(
+                    audio_workflow_id=workflow.id, active_revision_id=None, updated_at=now,
+                ))
                 await session.commit()
         except IntegrityError as exc:
             raise AudioWorkflowConflictError(f"语音工作流 slug 已存在: {slug}") from exc
@@ -176,15 +188,18 @@ class AudioWorkflowRepository:
                     .where(AudioWorkflow.id == workflow_id)
                 )
             ).one_or_none()
-        if row is None:
-            raise AudioWorkflowNotFoundError(f"语音工作流不存在: {workflow_id}")
-        workflow, active_revision = row
+            if row is None:
+                raise AudioWorkflowNotFoundError(f"语音工作流不存在: {workflow_id}")
+            workflow, active_revision = row
+            document = await self._normalize_draft(
+                session, AudioWorkflowDocument.model_validate(workflow.draft_document),
+            )
         return AudioWorkflowDraft(
             id=workflow.id,
             slug=workflow.slug,
             name=workflow.name,
             description=workflow.description,
-            document=AudioWorkflowDocument.model_validate(workflow.draft_document),
+            document=document,
             revision=workflow.draft_revision,
             active_revision=active_revision,
             updated_at=workflow.updated_at,
@@ -203,6 +218,7 @@ class AudioWorkflowRepository:
                 raise AudioWorkflowNotFoundError(f"语音工作流不存在: {workflow_id}")
             if workflow.draft_revision != expected_revision:
                 raise AudioWorkflowConflictError("语音工作流草稿已经被其他操作更新")
+            document = await self._normalize_draft(session, document)
             workflow.draft_document = document.model_dump(mode="json")
             workflow.draft_revision += 1
             workflow.updated_at = utc_now()
@@ -329,20 +345,6 @@ class AudioWorkflowRepository:
                 )
             ).scalars().all()
         return tuple(self._revision(revision) for revision in revisions)
-
-    async def restore_as_draft(
-        self,
-        workflow_id: str,
-        revision_number: int,
-        *,
-        expected_revision: int,
-    ) -> AudioWorkflowDraft:
-        revision = await self.get_revision(workflow_id, revision_number)
-        return await self.update_draft(
-            workflow_id,
-            document=revision.document,
-            expected_revision=expected_revision,
-        )
 
     async def delete(self, workflow_id: str) -> None:
         async with self._session_factory() as session:

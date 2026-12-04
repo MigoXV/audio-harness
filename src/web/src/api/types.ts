@@ -13,6 +13,7 @@ export type EngineValidationResult = Schemas["EngineValidationResultRead"];
 export type EngineModelList = Schemas["EngineModelListRead"];
 export type EnginePresetVoiceList = Schemas["EnginePresetVoiceListRead"];
 export type EngineWritePayload = Schemas["EngineCreate"];
+export type EngineTransferDocument = Schemas["EngineTransferDocument"];
 export type EngineFilters = {
   limit?: number;
   offset?: number;
@@ -87,6 +88,8 @@ export interface AudioHarnessApi {
   createEngine(payload: EngineWritePayload): Promise<EngineAsset>;
   updateEngine(engineId: string, payload: Partial<EngineWritePayload>): Promise<EngineAsset>;
   deleteEngine(engineId: string): Promise<void>;
+  exportEngineCatalog(includeApiKeys: boolean): Promise<Blob>;
+  importEngineCatalog(json: string): Promise<Schemas["EngineImportResult"]>;
   validateEngines(): Promise<EngineValidation>;
   probeEngine(engineId: string): Promise<EngineValidationResult>;
   getEngineUsage(engineId: string, signal?: AbortSignal): Promise<Schemas["EngineUsageRead"]>;
@@ -108,6 +111,7 @@ export interface AudioHarnessApi {
 
   listVoiceAgents(signal?: AbortSignal): Promise<VoiceAgent[]>;
   createVoiceAgent(payload: Schemas["VoiceAgentCreate"]): Promise<VoiceAgent>;
+  deleteVoiceAgent(profileId: string): Promise<void>;
   getVoiceAgentDraft(profileId: string, signal?: AbortSignal): Promise<VoiceAgentDraft>;
   saveVoiceAgentDraft(profileId: string, definition: VoiceAgentDefinition, expectedRevision: number): Promise<VoiceAgentDraft>;
   validateVoiceAgent(profileId: string): Promise<VoiceAgentValidation>;

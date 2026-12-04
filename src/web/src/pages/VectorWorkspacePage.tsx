@@ -386,14 +386,20 @@ export function VectorWorkspacePage({ api, refreshVersion }: { api: AudioHarness
       <aside className="panel vector-space-list">
         <h2>Qdrant Collections</h2>
         <button className="secondary-button vector-create-trigger" onClick={() => setCreating(true)}>创建 Collection</button>
-        {spaces.map((space) => <button className={space.collection_name === selected?.collection_name ? "active" : ""} key={space.collection_name} onClick={() => {
-          previewRevisionRef.current += 1;
-          setSelectedCollection(space.collection_name);
-          setVadPreview(null);
-          setPreviewingVad(false);
-          setRows([]);
-          if (tab === "search" && space.template !== "voiceprint") setTab("register");
-        }}><strong>{space.collection_name}</strong><small>{space.vectors.length} 个 Named Vector</small></button>)}
+        {spaces.map((space) => {
+          const active = space.collection_name === selected?.collection_name;
+          return <button type="button" className={`vector-collection${active ? " active" : ""}`} aria-pressed={active} key={space.collection_name} onClick={() => {
+            previewRevisionRef.current += 1;
+            setSelectedCollection(space.collection_name);
+            setVadPreview(null);
+            setPreviewingVad(false);
+            setRows([]);
+            if (tab === "search" && space.template !== "voiceprint") setTab("register");
+          }}>
+            <span className="vector-collection-title"><strong title={space.collection_name}>{space.collection_name}</strong></span>
+            <small className="vector-collection-count">{space.vectors.length} 个 Named Vector</small>
+          </button>;
+        })}
         {!spaces.length && <p className="empty-copy">Qdrant 中尚无 Collection。</p>}
       </aside>
       <section className="panel vector-main">

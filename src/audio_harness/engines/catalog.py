@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from time import perf_counter
@@ -63,6 +64,24 @@ class AssetNotFoundError(CatalogError):
 
 class CatalogConflictError(CatalogError):
     code = "catalog_conflict"
+
+
+class EngineShapeError(CatalogConflictError):
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
+
+
+class EngineImportValidationError(CatalogError):
+    code = "engine_import_invalid"
+
+    def __init__(self, index: int, error: EngineShapeError) -> None:
+        super().__init__("引擎配置不合法")
+        self.details = [{
+            "loc": ["body", "engines", index, error.field],
+            "type": "value_error",
+            "msg": str(error),
+        }]
 
 
 class EngineModelCapabilityError(CatalogError):
@@ -137,7 +156,8 @@ class EngineCatalog:
             expected_apis = (expected_apis,)
         if asset.api not in expected_apis:
             expected = " 或 ".join(api.value for api in expected_apis)
-            raise CatalogConflictError(
+            raise EngineShapeError(
+                "api",
                 f"{asset.kind.value} 资产必须使用 {expected} 接口"
             )
         expected_protocol = {
@@ -146,17 +166,20 @@ class EngineCatalog:
             EngineApi.DUMMY_CLUSTERING: EngineProtocol.DUMMY,
         }.get(asset.api, EngineProtocol.GRPC)
         if asset.protocol is not expected_protocol:
-            raise CatalogConflictError(
+            raise EngineShapeError(
+                "protocol",
                 f"{asset.api.value} 资产必须使用 "
                 f"{expected_protocol.value} 协议"
             )
         if asset.api is EngineApi.RESPONSES:
             if not asset.api_key and not asset.credential_env:
-                raise CatalogConflictError(
+                raise EngineShapeError(
+                    "credential_env",
                     "Responses 资产必须配置 API Key"
                 )
             if not asset.target.startswith(("https://", "http://")):
-                raise CatalogConflictError(
+                raise EngineShapeError(
+                    "target",
                     "Responses target 必须是 HTTP(S) API base URL"
                 )
         elif asset.api in {EngineApi.DUMMY_DIARIZE, EngineApi.DUMMY_CLUSTERING}:
@@ -166,15 +189,18 @@ class EngineCatalog:
                 else "dummy://clustering"
             )
             if asset.target != target:
-                raise CatalogConflictError(
+                raise EngineShapeError(
+                    "target",
                     f"{asset.api.value} target 必须是 {target}"
                 )
             if asset.credential_env is not None or asset.api_key is not None:
-                raise CatalogConflictError(
+                raise EngineShapeError(
+                    "api_key" if asset.api_key is not None else "credential_env",
                     f"{asset.api.value} 资产不能配置模型 API Key"
                 )
         elif asset.credential_env is not None or asset.api_key is not None:
-            raise CatalogConflictError(
+            raise EngineShapeError(
+                "api_key" if asset.api_key is not None else "credential_env",
                 "只有 Responses 资产可以配置模型 API Key"
             )
 
@@ -188,7 +214,7 @@ class EngineCatalog:
         enabled: bool | None,
         query: str | None,
     ) -> tuple[list[EngineAssetData], int]:
-        filters = []
+        filters = [EngineAsset.protocol != EngineProtocol.DUMMY]
         if kind is not None:
             filters.append(EngineAsset.kind == kind)
         if api is not None:
@@ -280,7 +306,7 @@ class EngineCatalog:
         async with self._session_factory() as session:
             result = await session.execute(
                 select(EngineAsset)
-                .where(EngineAsset.enabled.is_(True))
+                .where(EngineAsset.enabled.is_(True), EngineAsset.protocol != EngineProtocol.DUMMY)
                 .order_by(EngineAsset.created_at, EngineAsset.id)
             )
             assets = [asset_data(model) for model in result.scalars().all()]
@@ -371,6 +397,8 @@ class EngineCatalog:
         automated: bool = False,
     ) -> EngineValidationResult:
         asset = await self.get_asset(asset_id)
+        if asset.protocol is EngineProtocol.DUMMY:
+            raise CatalogConflictError("内置单说话人执行方式在工作流节点中配置")
         if not asset.enabled:
             raise CatalogConflictError("已停用引擎不能执行健康探测")
         started = perf_counter()
@@ -436,6 +464,7 @@ class EngineCatalog:
             result = await session.execute(
                 select(EngineAsset.id).where(
                     EngineAsset.enabled.is_(True),
+                    EngineAsset.protocol != EngineProtocol.DUMMY,
                     or_(
                         EngineAsset.next_probe_at.is_(None),
                         EngineAsset.next_probe_at <= now,
@@ -444,36 +473,83 @@ class EngineCatalog:
             )
             return tuple(result.scalars().all())
 
-    async def create_asset(self, payload: Mapping[str, Any]) -> EngineAssetData:
+    def _new_asset(self, payload: Mapping[str, Any]) -> EngineAsset:
         values = dict(payload)
         values["status"] = (
             EngineStatus.UNKNOWN if values["enabled"] else EngineStatus.DISABLED
         )
+        values.setdefault("status_basis", None)
+        values.setdefault("status_observed_at", None)
         candidate = EngineAssetData(
-            id="candidate",
+            id=str(uuid4()),
             revision=1,
             created_at=None,
             updated_at=None,
             **values,
         )
         self._validate_asset_shape(candidate)
+        return EngineAsset(id=candidate.id, revision=1, **values)
+
+    async def create_asset(self, payload: Mapping[str, Any]) -> EngineAssetData:
+        model = self._new_asset(payload)
+        if model.protocol is EngineProtocol.DUMMY:
+            raise CatalogConflictError("内置单说话人执行方式在工作流节点中配置")
         async with self._write_lock:
             async with self._session_factory() as session:
-                model = EngineAsset(
-                    id=str(uuid4()),
-                    revision=1,
-                    **values,
-                )
                 session.add(model)
                 try:
                     await session.commit()
                 except IntegrityError as exc:
                     await session.rollback()
                     raise CatalogConflictError(
-                        f"引擎 slug 已存在: {values['slug']}"
+                        f"引擎 slug 已存在: {model.slug}"
                     ) from exc
                 await session.refresh(model)
                 return asset_data(model)
+
+    async def assets_for_export(self) -> list[EngineAssetData]:
+        async with self._session_factory() as session:
+            models = await session.scalars(
+                select(EngineAsset).where(EngineAsset.protocol != EngineProtocol.DUMMY)
+                .order_by(EngineAsset.slug)
+            )
+            return [asset_data(model) for model in models]
+
+    async def import_assets(self, payloads: list[dict[str, Any]]) -> tuple[int, int]:
+        models: list[EngineAsset] = []
+        skipped_builtin = 0
+        for index, payload in enumerate(payloads):
+            try:
+                model = self._new_asset(payload)
+            except EngineShapeError as exc:
+                raise EngineImportValidationError(index, exc) from exc
+            if model.protocol is EngineProtocol.DUMMY:
+                skipped_builtin += 1
+            else:
+                models.append(model)
+        counts = Counter(model.slug for model in models)
+        slugs = set(counts)
+        duplicates = {slug for slug, count in counts.items() if count > 1}
+        if not slugs:
+            return 0, skipped_builtin
+
+        async with self._write_lock:
+            async with self._session_factory() as session:
+                existing = set(await session.scalars(select(EngineAsset.slug)))
+                collisions = duplicates | (slugs & existing)
+                if collisions:
+                    raise CatalogConflictError(f"引擎 Slug 重复: {', '.join(sorted(collisions))}")
+                session.add_all(models)
+                try:
+                    await session.commit()
+                except IntegrityError as exc:
+                    await session.rollback()
+                    existing = set(await session.scalars(select(EngineAsset.slug)))
+                    collisions = slugs & existing
+                    if collisions:
+                        raise CatalogConflictError(f"引擎 Slug 重复: {', '.join(sorted(collisions))}") from exc
+                    raise
+        return len(models), skipped_builtin
 
     async def _workflow_references(
         self,
@@ -529,6 +605,8 @@ class EngineCatalog:
                     raise AssetNotFoundError(f"引擎资产不存在: {asset_id}")
                 current = asset_data(model)
                 candidate = replace(current, **changes)
+                if candidate.protocol is EngineProtocol.DUMMY or current.protocol is EngineProtocol.DUMMY:
+                    raise CatalogConflictError("内置单说话人执行方式在工作流节点中配置")
                 references = await self._workflow_references(
                     session,
                     asset_id,

@@ -42,6 +42,7 @@ class _Segment:
 @dataclass
 class _SpeechBuffer:
     source_id: str
+    source_start_sample: int
     start: int
     audio: bytearray
     started: float
@@ -129,11 +130,13 @@ class StreamingDiarizationSession:
     def __init__(
         self, config: StreamingSpeakerDiarizationConfig, sample_rate: int,
         inferencer: StreamingDiarizationInferencer, *, queue_capacity: int,
+        group_transcript_by_physical_segment: bool = False,
     ) -> None:
         self._config = config
         self._sample_rate = sample_rate
         self._inferencer = inferencer
         self._queue_capacity = queue_capacity
+        self._group_transcript_by_physical_segment = group_transcript_by_physical_segment
         self._max_samples = max(1, round(config.max_pending_audio_seconds * sample_rate))
         self._timeline = StreamingDiarizationTimeline(
             history_samples=self._max_samples, max_segments=config.max_segments,
@@ -262,7 +265,8 @@ class StreamingDiarizationSession:
             if self._speech_buffers and not self._speech_buffers[-1].completed:
                 raise ValueError("新物理段之前缺少语音块结束标记")
             buffer = _SpeechBuffer(
-                chunk.physical_segment_id, chunk.start_sample, bytearray(), started,
+                chunk.physical_segment_id, chunk.source_start_sample, chunk.start_sample,
+                bytearray(), started,
                 batch_id=f"batch_{uuid4().hex}",
             )
             self._speech_buffers.append(buffer)
@@ -298,14 +302,17 @@ class StreamingDiarizationSession:
     def _flush_speech(self, *, final: bool = False) -> tuple[StreamingEmission, ...]:
         emissions: list[StreamingEmission] = []
         while self._speech_buffers:
-            # 空完成标记关闭物理 VAD 段，不产生额外的空转写。
-            while self._speech_buffers and not self._speech_buffers[0].audio:
-                if not (self._speech_buffers[0].completed or final):
-                    return tuple(emissions)
-                self._speech_buffers.popleft()
-            if not self._speech_buffers:
-                break
             buffer = self._speech_buffers[0]
+            if not buffer.audio:
+                if not (buffer.completed or final):
+                    break
+                if self._group_transcript_by_physical_segment and buffer.start > buffer.source_start_sample:
+                    emissions.extend(self._process(SpeechAudioChunk(
+                        b"", buffer.start, buffer.start, buffer.source_start_sample,
+                        buffer.source_id, completed=True,
+                    ), buffer.started))
+                self._speech_buffers.popleft()
+                continue
             candidate = self._speech_candidate()
             samples = candidate.timeline_spans[-1].input_end_sample
             processor = DiarizationPostprocessor((DiarizationPostprocessor.Span(0, samples),))
@@ -363,9 +370,23 @@ class StreamingDiarizationSession:
                 audio=b"".join(audio), end_sample=spans[-1].session_end_sample,
                 timeline_spans=spans, physical_segment_ids=tuple(dict.fromkeys(physical_ids)),
             )
-            emissions.extend(self._process(
+            source_completed = (buffer.completed or final) and end == samples
+            for port, value in self._process(
                 output, buffer.started, batch_id=buffer.batch_id, sequence=buffer.sequence,
-            ))
+            ):
+                if self._group_transcript_by_physical_segment and isinstance(value, SegmentCandidate):
+                    context = value.diarization
+                    assert context is not None
+                    value = value._replace(diarization=replace(
+                        context,
+                        item_source_id=buffer.source_id,
+                        source_start_sample=buffer.source_start_sample,
+                        source_end_sample=output.end_sample,
+                        source_completed=source_completed and context.source_completed,
+                    ))
+                emissions.append((port, value))
+            if source_completed:
+                buffer.completed = True
             self._consume_speech(end)
         return tuple(emissions)
 

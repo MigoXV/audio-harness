@@ -22,12 +22,17 @@ from audio_harness.workflows.models import (
     PhysicalVadConfig,
     PhysicalVadNode,
     SpeakerDiarizationNodeConfig,
+    SpeakerExecutionNode,
     StreamingSpeakerDiarizationConfig,
     SpeakerClusteringNodeConfig,
     SpeakerFilterNodeConfig,
     SemanticVadNode,
     SemanticVadConfig,
     StreamingDenoiseConfig,
+)
+from audio_harness.workflows.speaker_execution import (
+    normalize_legacy_speaker_bindings,
+    normalize_legacy_speaker_node,
 )
 
 
@@ -382,6 +387,7 @@ def compile_audio_graph(
     *,
     assets: Mapping[str, EngineAssetData],
 ) -> CompiledAudioGraph:
+    definition = normalize_legacy_speaker_bindings(definition, assets)
     diagnostics: list[AudioGraphDiagnostic] = []
     node_ids = {node.id for node in definition.nodes}
     nodes_by_id = {node.id: node for node in definition.nodes}
@@ -402,7 +408,9 @@ def compile_audio_graph(
                     "语音块时长与尾部保留时长之和不能超过音频缓冲时长",
                     node_id=node.id, port="speech_chunks",
                 ))
-        if spec.required_api is None:
+        if spec.required_api is None or (
+            isinstance(node, SpeakerExecutionNode) and node.execution == "dummy"
+        ):
             compiled[node.id] = CompiledAudioNode(node, spec, None)
             continue
         if node.engine_id is None:
@@ -802,7 +810,9 @@ def restore_audio_graph(
         if raw_versions.get(node.id) != spec.version:
             raise ValueError(f"节点类型版本不兼容: {node.id}")
         raw = raw_snapshots.get(node.id)
-        if spec.required_api is None:
+        if spec.required_api is None or (
+            isinstance(node, SpeakerExecutionNode) and node.execution == "dummy"
+        ):
             compiled[node.id] = CompiledAudioNode(node, spec, None)
             continue
         if not isinstance(raw, dict): raise ValueError(f"执行计划缺少节点引擎快照: {node.id}")
@@ -823,6 +833,10 @@ def restore_audio_graph(
             api_key=(str(raw["api_key"]) if raw.get("api_key") is not None else None),
             details=dict(raw.get("details") or {}),
         )
+        normalized_node = normalize_legacy_speaker_node(node, snapshot)
+        if normalized_node is not node:
+            compiled[node.id] = CompiledAudioNode(normalized_node, spec, None)
+            continue
         if not _api_satisfies(spec.required_api, snapshot.api, node_kind=node.kind):
             raise ValueError(f"节点引擎快照 API 不匹配: {node.id}")
         if spec.required_capability is not None:
@@ -836,4 +850,7 @@ def restore_audio_graph(
     order = tuple(str(item) for item in raw_order)
     if set(order) != set(compiled):
         raise ValueError("执行计划拓扑顺序与节点集合不一致")
+    definition = definition.model_copy(update={
+        "nodes": [compiled[node.id].definition for node in definition.nodes],
+    })
     return CompiledAudioGraph(definition, compiled, tuple(definition.edges), order)

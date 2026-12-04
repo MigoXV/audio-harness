@@ -1,5 +1,11 @@
 import type { AudioNode, EngineAsset } from "../api/types";
 
+export const DUMMY_SPEAKER_EXECUTION_LABEL = "内置单说话人（Dummy）";
+
+export function supportsDummySpeakerExecution(node: AudioNode): node is Extract<AudioNode, { kind: "speaker_diarization" | "speaker_clustering" }> {
+  return node.kind === "speaker_diarization" || node.kind === "speaker_clustering";
+}
+
 export const WORKFLOW_NODE_TYPES: Record<string, { title: string; code: string; icon: string; group: string }> = {
   input: { title: "PCM 输入", code: "PCM", icon: "mic", group: "输入与前处理" },
   streaming_denoise: { title: "在线降噪", code: "DENOISE", icon: "denoise", group: "输入与前处理" },
@@ -21,10 +27,13 @@ export function workflowNodePresentation(kind: string, title: string) {
   return WORKFLOW_NODE_TYPES[kind] ?? { title, code: kind.toUpperCase(), icon: "vad", group: "其他节点" };
 }
 
-export function workflowNodeSummary(node: AudioNode, engines: readonly EngineAsset[]): Array<[string, string]> {
+export function workflowNodeSummary(node: AudioNode, engines?: readonly EngineAsset[]): Array<[string, string]> {
+  if (supportsDummySpeakerExecution(node) && node.execution === "dummy") {
+    return [["执行方式", DUMMY_SPEAKER_EXECUTION_LABEL]];
+  }
   const config = (node.config ?? {}) as Record<string, unknown>;
-  const engine = engines.find((item) => item.id === node.engine_id);
-  const service: [string, string] = ["服务", engine ? `${engine.name}${engine.enabled ? "" : " · 已停用"}` : node.engine_id ? "服务不可用" : "待绑定"];
+  const engine = engines?.find((item) => item.id === node.engine_id);
+  const service: [string, string] = ["服务", engine ? `${engine.name}${engine.enabled ? "" : " · 已停用"}` : node.engine_id ? (engines ? "服务不可用" : node.engine_id) : "待绑定"];
   const value = (key: string, fallback = "未设置") => config[key] == null ? fallback : String(config[key]);
   switch (node.kind) {
     case "vector_search": return [["集合", value("collection_name") || "待选择"], ["向量", value("vector_name") || "待选择"]];

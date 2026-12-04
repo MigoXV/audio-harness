@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import timezone
+
 from fastapi import APIRouter, Response, status
 
 from audio_harness.schemas.voice_agents import (
@@ -45,6 +47,9 @@ def workflow_draft(value: AudioWorkflowDraft) -> AudioWorkflowDraftRead:
 
 
 def workflow_revision(value: ActiveAudioWorkflow) -> AudioWorkflowRevisionRead:
+    activated_at = value.activated_at
+    if activated_at is not None and activated_at.tzinfo is None:
+        activated_at = activated_at.replace(tzinfo=timezone.utc)
     return AudioWorkflowRevisionRead(
         workflow_id=value.id,
         revision=value.revision,
@@ -54,6 +59,7 @@ def workflow_revision(value: ActiveAudioWorkflow) -> AudioWorkflowRevisionRead:
             for node_id, node in value.plan.nodes.items()
             if node.engine_snapshot is not None
         },
+        activated_at=activated_at,
     )
 
 

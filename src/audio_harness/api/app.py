@@ -31,6 +31,7 @@ from audio_harness.engines.catalog import (
     CatalogConflictError,
     CatalogError,
     EngineCatalog,
+    EngineImportValidationError,
     EngineModelCapabilityError,
     EngineModelDiscoveryError,
     EngineModelDiscoveryTimeoutError,
@@ -124,10 +125,23 @@ def create_http_app(
 
     @app.exception_handler(RequestValidationError)
     async def request_validation_handler(
-        _request: Request,
+        request: Request,
         exc: RequestValidationError,
     ) -> JSONResponse:
-        return _error(422, "request_validation_failed", "请求参数不合法", exc.errors())
+        errors = exc.errors()
+        if getattr(request.scope.get("route"), "name", None) == "import_engines":
+            errors = [
+                {key: item[key] for key in ("loc", "type", "msg")}
+                for item in errors
+            ]
+        return _error(422, "request_validation_failed", "请求参数不合法", errors)
+
+    @app.exception_handler(EngineImportValidationError)
+    async def engine_import_validation_handler(
+        _request: Request,
+        exc: EngineImportValidationError,
+    ) -> JSONResponse:
+        return _error(422, exc.code, str(exc), exc.details)
 
     @app.exception_handler(AssetNotFoundError)
     @app.exception_handler(AgentBackendNotFoundError)

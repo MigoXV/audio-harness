@@ -4,13 +4,16 @@ import { vars } from "../styles/theme.css";
 const desktop = "screen and (min-width: 1101px)";
 
 // 智能体详情的四个阶段共用对象栏与页签，避免切换阶段时入口跳位。
-globalStyle(".agent-workspace.workspace-page", { "@media": { [desktop]: { width: "100%", margin: 0, padding: 0, height: "calc(100dvh - 64px)" } } });
-globalStyle(".agent-workspace .agent-workbench", { gap: 0, "@media": { [desktop]: { height: "100%", minHeight: 0, gridTemplateColumns: "200px minmax(0, 1fr)" } } });
+globalStyle(".agent-workspace.workspace-page", { "@media": { [desktop]: { width: "100%", margin: 0, padding: 0 } } });
+globalStyle(".agent-workspace.workspace-page:not(.agent-section-page)", { "@media": { [desktop]: { height: "calc(100dvh - 64px)" } } });
+globalStyle(".agent-workspace .agent-workbench", { gap: 0, "@media": { [desktop]: { minHeight: 0, gridTemplateColumns: "200px minmax(0, 1fr)" } } });
+globalStyle(".agent-workspace > .audio-builder", { "@media": { [desktop]: { height: "100%" } } });
 globalStyle(".agent-workspace .agent-workbench.palette-closed", { "@media": { [desktop]: { gridTemplateColumns: "52px minmax(0, 1fr)" } } });
 globalStyle(".agent-workbench .workbench-sidebar", { background: vars.color.canvas, border: 0, borderRadius: 0, minHeight: 0, "@media": { [desktop]: { width: "100%", height: "100%", position: "static" } } });
 globalStyle(".agent-workbench.palette-open .workbench-sidebar > header", { display: "none" });
-globalStyle(".agent-workbench.palette-open .workbench-sidebar-body", { height: "100%", minHeight: 0, overflow: "hidden" });
-globalStyle(".agent-sidebar-content", { flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "28px 20px 24px" });
+globalStyle(".audio-builder.agent-workbench.palette-open .workbench-sidebar-body", { height: "100%", minHeight: 0, overflow: "hidden" });
+globalStyle(".agent-sidebar-content", { flex: 1, minHeight: 0, padding: "28px 20px 24px" });
+globalStyle(".audio-builder .agent-sidebar-content", { overflowY: "auto", overscrollBehavior: "contain" });
 globalStyle(".agent-workbench .builder-workflow-summary", { padding: 0, border: 0 });
 globalStyle(".agent-workbench .builder-back-link", { marginBottom: 28 });
 globalStyle(".agent-workbench .builder-workflow-title", { flexDirection: "column", alignItems: "flex-start", gap: 4 });
@@ -32,7 +35,7 @@ globalStyle(".agent-toolbar .builder-detail-navigation a", { display: "flex", ju
 globalStyle(".agent-toolbar .builder-detail-navigation a.active", { color: vars.color.text, borderBottomColor: vars.color.accent, fontWeight: 500 });
 globalStyle(".agent-canvas-summary", { flexShrink: 0, minHeight: 28, margin: 0, padding: "0 24px", color: vars.color.textMuted, fontSize: 11 });
 globalStyle(".agent-stage .audio-canvas", { flex: 1, minHeight: 440, height: "auto", border: 0, borderRadius: 0, background: vars.color.canvas, "@media": { [desktop]: { minHeight: 0 } } });
-globalStyle(".agent-stage .workflow-detail-content", { flex: 1, minHeight: 0, height: "auto", overflowY: "auto", border: 0, borderRadius: 0, background: vars.color.canvas, padding: 24 });
+globalStyle(".agent-stage .workflow-detail-content", { flex: 1, minHeight: 0, border: 0, borderRadius: 0, background: vars.color.canvas, padding: 24 });
 globalStyle(".agent-workbench .react-flow__controls", { display: "flex", flexDirection: "row", gap: 4, margin: 24, padding: 4, border: 0, borderRadius: vars.radius.sm, background: vars.color.surface, boxShadow: "none" });
 globalStyle(".agent-workbench .react-flow__controls-button", { width: 32, height: 32, padding: 8, border: 0, background: "transparent" });
 globalStyle(".agent-workbench .react-flow__controls-button:hover", { background: vars.color.hover });
@@ -112,7 +115,7 @@ globalStyle(".agent-response-fields .engine-model-picker-controls", { display: "
 globalStyle(".agent-response-fields .engine-model-input-shell", { gridColumn: 2, gridRow: 1, minWidth: 0 });
 globalStyle(".agent-response-fields .engine-model-picker-controls > button", { gridColumn: 2, justifySelf: "end", border: 0, padding: 0, minHeight: 24, fontSize: 12, background: "transparent" });
 globalStyle(".agent-response-fields .engine-model-picker > small", { gridColumn: "1 / -1", fontSize: 11 });
-globalStyle(".agent-response-fields > .engine-quick-view-trigger", { order: 2, justifySelf: "start", minHeight: 24, textAlign: "left", marginLeft: 84, fontSize: 12, fontWeight: 400 });
+globalStyle(".agent-response-fields > .engine-detail-link", { order: 2, justifySelf: "start", minHeight: 24, textAlign: "left", marginLeft: 84, fontSize: 12, fontWeight: 400 });
 globalStyle(".agent-response-fields > label.full-span", { order: 3, gridTemplateColumns: "76px minmax(0, 1fr)", alignItems: "start", gap: "8px", marginTop: 8 });
 globalStyle(".agent-response-fields > label.full-span > span", { fontSize: 11, alignSelf: "center" });
 globalStyle(".agent-response-fields > label.full-span .tag-editor", { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 6 });
@@ -124,6 +127,35 @@ globalStyle(".agent-response-fields > .agent-model-fields", { display: "grid", g
 globalStyle(".agent-model-fields .engine-model-picker, .agent-model-fields .engine-model-picker-controls", { display: "contents" });
 globalStyle(".agent-model-fields .engine-model-picker > label", { gridColumn: 1, gridRow: 1, fontSize: 12, color: vars.color.textMuted });
 globalStyle(".agent-model-fields .engine-model-picker-controls > button", { gridRow: 2, gridColumn: 2, justifySelf: "end" });
-globalStyle(".agent-model-fields > .engine-quick-view-trigger", { gridRow: 2, gridColumn: 2, justifySelf: "start", minHeight: 24, fontWeight: 400, fontSize: 12 });
+globalStyle(".agent-model-fields > .engine-detail-link", { gridRow: 2, gridColumn: 2, justifySelf: "start", minHeight: 24, fontWeight: 400, fontSize: 12 });
 globalStyle(".agent-model-fields .engine-model-picker > small", { gridColumn: "1 / -1", gridRow: 3 });
 globalStyle(".agent-response-fields > .agent-response-note", { order: 5, color: vars.color.textMuted, fontSize: 12, lineHeight: "20px", margin: "4px 0 0" });
+
+const desktopBuild = ".desktop-build-page.agent-workspace";
+globalStyle(desktopBuild, { display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" });
+globalStyle(desktopBuild + " > .agent-workbench", { flex: 1, height: "auto", minHeight: 0 });
+globalStyle(desktopBuild + " .agent-workbench > .workbench-sidebar, " + desktopBuild + " .agent-workbench > .audio-inspector", {
+  position: "relative", inset: "auto", border: 0, background: vars.color.surfaceMuted,
+});
+globalStyle(desktopBuild + " .agent-workbench > .workbench-sidebar::after, " + desktopBuild + " .agent-workbench > .audio-inspector::before", {
+  content: '""', position: "absolute", insetBlock: 28, width: 1, background: vars.color.line, pointerEvents: "none",
+});
+globalStyle(desktopBuild + " .workbench-sidebar::after", { right: 0 });
+globalStyle(desktopBuild + " .audio-inspector::before", { left: 0 });
+globalStyle(desktopBuild + " .agent-stage .audio-canvas, " + desktopBuild + " .agent-workbench .workbench-sidebar-footer, " + desktopBuild + " .agent-workbench .react-flow__controls", {
+  background: vars.color.surfaceMuted,
+});
+globalStyle(desktopBuild + " .agent-sidebar-content", { paddingTop: 76 });
+globalStyle(desktopBuild + " .agent-node-library", { marginTop: 0 });
+globalStyle(desktopBuild + " .agent-node-library h2", { fontSize: 18 });
+globalStyle(desktopBuild + " .agent-node-library p", { fontSize: 12 });
+globalStyle(desktopBuild + " .agent-node-library button", { fontSize: 15, borderRadius: vars.radius.sm });
+globalStyle(desktopBuild + ' .agent-node-library button[aria-pressed="true"]', { background: vars.color.selected });
+globalStyle(desktopBuild + " .agent-toolbar", { paddingInline: 24 });
+globalStyle(desktopBuild + " .agent-toolbar h2", { margin: 0, fontSize: 16, fontWeight: 500 });
+globalStyle(desktopBuild + " .agent-fit-view", { marginLeft: "auto", paddingInline: 12, minHeight: 36, display: "inline-flex", alignItems: "center", gap: 12, color: vars.color.text, fontSize: 13, fontWeight: 500, whiteSpace: "nowrap" });
+globalStyle(desktopBuild + " .agent-type-legend", { position: "absolute", bottom: 12, left: 0, right: 168, paddingInline: 24, pointerEvents: "none", zIndex: 5 });
+globalStyle(desktopBuild + " .agent-type-legend > span", { fontSize: 12 });
+globalStyle(desktopBuild + " .agent-workbench .react-flow__controls", { margin: "0 24px 12px 0" });
+globalStyle(desktopBuild + " .agent-graph-node:not(.state-invalid)", { borderColor: vars.color.line });
+globalStyle(desktopBuild + " .agent-graph-node.selected:not(.state-invalid)", { borderColor: vars.color.focus, background: vars.color.selected, boxShadow: "none" });

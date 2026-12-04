@@ -11,11 +11,12 @@ export const kindMeta: Record<EngineKind, { label: string; api: EngineApi; proto
 };
 export const kinds = Object.keys(kindMeta) as EngineKind[];
 export const statusLabels: Record<EngineAsset["status"], string> = {
-  healthy: "上次可用", unhealthy: "检查未通过", unknown: "未探测", checking: "探测中", stale: "结果过期", disabled: "已停用",
+  healthy: "检测通过", unhealthy: "检测未通过", unknown: "未探测", checking: "检测中", stale: "结果过期", disabled: "已停用",
   observed_running: "观察到运行", confirmed_running: "已确认运行", unavailable: "不可用", inactive: "未运行",
 };
-export const healthLabels = { all: "全部", healthy: "健康", unhealthy: "异常", unknown: "未探测", disabled: "已停用" } as const;
+export const healthLabels = { all: "全部状态", healthy: "检测通过", unhealthy: "异常", unknown: "未探测", disabled: "已停用" } as const;
 export type HealthFilter = keyof typeof healthLabels;
+export interface ProbeIssue { label: string; reason: string; }
 export function healthGroup(item: EngineAsset): Exclude<HealthFilter, "all"> {
   if (!item.enabled || item.status === "disabled") return "disabled";
   if (item.status === "healthy") return "healthy";

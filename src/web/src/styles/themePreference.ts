@@ -11,8 +11,13 @@ export function readTheme(): Theme {
 }
 
 export function applyTheme(theme: Theme): void {
+  const dark = theme === "abyssus";
   document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme === "abyssus" ? "dark" : "light";
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+
+  const favicon = document.head.querySelector<HTMLLinkElement>("link#app-favicon");
+  const href = dark ? "/audio-harness-leap-light.svg" : "/audio-harness-leap.svg";
+  if (favicon && favicon.getAttribute("href") !== href) favicon.setAttribute("href", href);
 }
 
 export function persistTheme(theme: Theme): void {

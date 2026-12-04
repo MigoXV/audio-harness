@@ -378,3 +378,70 @@ async def test_vad_stop_flushes_same_speaker_boundaries_before_model_eof():
         release.set()
         values.extend([item async for item in stream])
     assert len([value for port, value in values if port == 'segments']) == 1
+
+
+@pytest.mark.asyncio
+async def test_formal_source_stays_open_when_speaker_turn_is_ready():
+    finish = asyncio.Event()
+
+    class ChangingSpeakerEngine(FakeEngine):
+        async def stream_diarize(self, audio, sample_rate, *, input_buffer_latency_ms):
+            async for _ in audio:
+                yield self.Update((
+                    self.Boundary(1, 1, 0, 16000), self.Boundary(2, 2, 16000, 32000),
+                ), 32000)
+
+    pcm = bytes((1, 0)) * 32000
+
+    async def speech_chunks():
+        yield SpeechAudioChunk(pcm, 0, 32000, 0, "vad-1")
+        await finish.wait()
+        yield SpeechAudioChunk(b"", 32000, 32000, 0, "vad-1", True)
+
+    meeting = StreamingDiarizationSession(
+        StreamingSpeakerDiarizationConfig(), 16000, ChangingSpeakerEngine(),
+        queue_capacity=1, group_transcript_by_physical_segment=True,
+    )
+    async with aclosing(meeting.run(iterate([PcmChunk(pcm, 16000, 0)]), speech_chunks())) as stream:
+        while True:
+            port, value = await asyncio.wait_for(anext(stream), 2)
+            if port == "segments":
+                break
+        assert value.diarization.speaker == 1
+        assert value.turn_completed
+        assert not value.diarization.source_completed
+        finish.set()
+        remaining = [value async for port, value in stream if port == "segments"]
+    assert len(remaining) == 1
+    context = remaining[0].diarization
+    assert context.speaker == 2
+    assert context.item_source_id == value.diarization.item_source_id == "vad-1"
+    assert context.source_completed and context.source_end_sample == 32000
+
+
+@pytest.mark.asyncio
+async def test_empty_vad_stop_closes_formal_source_after_failed_engine_drains_buffer():
+    finish = asyncio.Event()
+    pcm = bytes((1, 0)) * 32000
+
+    async def speech_chunks():
+        yield SpeechAudioChunk(pcm, 0, 32000, 0, "vad-1")
+        await finish.wait()
+        yield SpeechAudioChunk(b"", 32000, 32000, 0, "vad-1", True)
+
+    meeting = StreamingDiarizationSession(
+        StreamingSpeakerDiarizationConfig(max_pending_audio_seconds=1), 16000, FakeEngine(),
+        queue_capacity=1, group_transcript_by_physical_segment=True,
+    )
+    async with aclosing(meeting.run(iterate([PcmChunk(pcm, 16000, 0)]), speech_chunks())) as stream:
+        while True:
+            port, value = await asyncio.wait_for(anext(stream), 2)
+            if port == "segments":
+                break
+        assert value.audio == pcm and not value.diarization.source_completed
+        finish.set()
+        remaining = [value async for port, value in stream if port == "segments"]
+    assert len(remaining) == 1
+    assert not remaining[0].audio
+    assert remaining[0].diarization.source_completed
+    assert remaining[0].diarization.item_source_id == value.diarization.item_source_id == "vad-1"
