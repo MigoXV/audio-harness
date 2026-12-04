@@ -7,19 +7,8 @@ const desktop = "screen and (min-width: 1101px)";
 const compact = "screen and (max-width: 1100px)";
 const workspace = ".workflow-detail-page";
 
-// 阶段导航属于工作流对象；各阶段共享位置，画布和记录各自滚动。
-globalStyle(`${workspace}.workspace-page`, { width: "100%", maxWidth: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", height: "calc(100dvh - 64px)", minHeight: 0 });
-globalStyle(`${workspace}.workspace-page.workflow-section-page`, {
-  height: "calc(100vh - 64px)",
-  "@media": { "screen and (max-width: 900px)": { height: "calc(100vh - 56px)" } },
-  "@supports": {
-    "(height: 100dvh)": {
-      height: "calc(100dvh - 64px)",
-      "@media": { "screen and (max-width: 900px)": { height: "calc(100dvh - 56px)" } },
-    },
-  },
-});
-globalStyle(`${workspace}.workflow-section-page .workflow-detail-content`, { overflowY: "auto" });
+globalStyle(`${workspace}.workspace-page`, { width: "100%", maxWidth: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", minHeight: 0 });
+globalStyle(`${workspace}.workspace-page.workflow-building`, { height: "calc(100dvh - 64px)" });
 globalStyle(".workflow-phase-header", { display: "flex", alignItems: "center", flexShrink: 0, height: 52, borderBottom: `1px solid ${vars.color.line}`, background: vars.color.surfaceMuted });
 globalStyle(".workflow-phase-header > strong", { flex: "0 0 200px", minWidth: 0, paddingInline: 20, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 16, fontWeight: 500 });
 globalStyle(".workflow-phase-header .builder-detail-navigation", { display: "flex", alignSelf: "stretch", gap: 36, padding: "0 24px", border: 0 });
@@ -30,7 +19,7 @@ globalStyle(`${workspace} > .workflow-detail-layout, ${workspace} > .workflow-bu
 globalStyle(`${workspace} > .workflow-detail-layout.palette-open`, { gridTemplateColumns: "200px minmax(0, 1fr)", "@media": { [compact]: { gridTemplateColumns: "52px minmax(0, 1fr)" } } });
 globalStyle(`${workspace} .workbench-sidebar`, { width: "100%", border: 0, borderRight: `1px solid ${vars.color.line}`, borderRadius: 0, background: vars.color.surfaceMuted });
 globalStyle(`${workspace} .palette-open .workbench-sidebar > header`, { "@media": { [desktop]: { display: "none" } } });
-globalStyle(`${workspace} .workflow-detail-layout .workbench-sidebar-body`, { padding: "28px 20px 12px", height: "100%", gap: 0 });
+globalStyle(`${workspace} .workflow-detail-layout .workbench-sidebar-body`, { padding: "28px 20px 12px", gap: 0 });
 globalStyle(`${workspace} .builder-workflow-summary`, { border: 0, padding: 0 });
 globalStyle(`${workspace} .builder-back-link`, { marginBottom: 28, fontSize: 12, color: vars.color.textMuted, textDecoration: "none" });
 globalStyle(`${workspace} .builder-workflow-title h1`, { fontSize: 16, fontWeight: 500 });
@@ -71,8 +60,6 @@ globalStyle(".workflow-history-empty", { padding: "16px 0 8px" });
 globalStyle(".workflow-history-empty strong", { fontSize: 14, fontWeight: 500 });
 globalStyle(".workflow-history-empty p", { margin: "8px 0 0", fontSize: 13 });
 
-globalStyle(".workflow-list-page .page-heading", { paddingBottom: 16 });
-globalStyle(".workflow-list-page .object-list-panel > .panel-heading", { padding: "0 0 10px", minHeight: 50, justifyContent: "flex-end", border: 0 });
 globalStyle(".workflow-list-page .status-chip, .workflow-list-page .exposure-badges code", { padding: 0, background: "transparent", fontFamily: vars.font.mono, fontWeight: 400 });
 globalStyle(".workflow-list-page .workflow-row", { gridTemplateColumns: "1.5fr 1fr .6fr .8fr 1.2fr 20px" });
 
@@ -109,7 +96,7 @@ globalStyle(`${workspace} .workflow-detail-content`, { "@media": { "screen and (
 globalStyle(".workflow-release-facts", { "@media": { "screen and (max-width: 700px)": { gap: 20 } } });
 globalStyle(`${workspace} .endpoint-examples label`, { "@media": { "screen and (max-width: 700px)": { gridTemplateColumns: "1fr", gap: 8, padding: "12px 0" } } });
 globalStyle(`${workspace} .workflow-toolbar-actions`, { gap: 12, flexWrap: "wrap" });
-globalStyle(`${workspace} .workflow-detail-content.object-history-content .object-records`, { overflowX: "auto" });
+globalStyle(`${workspace} .object-history-content .object-records`, { "@media": { "screen and (max-width: 700px)": { overflowX: "auto" } } });
 globalStyle(".workflow-history-table", { "@media": { "screen and (max-width: 700px)": { minWidth: 480 } } });
 
 // 紧凑诊断行在窄屏改为单列；内容状态变化不撑开整个工作区。
@@ -120,7 +107,6 @@ globalStyle(`${workspace} .test-connection-options`, { marginTop: 24 });
 globalStyle(`${workspace} .connection-indicator`, { display: "inline-flex", alignItems: "center", gap: 8, color: vars.color.textMuted, fontSize: 12 });
 globalStyle(`${workspace} .connection-indicator::before`, { content: '""', width: 6, height: 6, borderRadius: "50%", background: "currentColor" });
 globalStyle(`${workspace} .workflow-detail-layout .builder-workflow-summary, ${workspace} .workflow-sidebar-footer`, { minWidth: 0, width: "100%" });
-globalStyle(`${workspace} .workflow-detail-layout .workbench-sidebar-body`, { overflowX: "hidden" });
 globalStyle(".workflow-context-facts > div > dd", { flexShrink: 0 });
 
 // 新版 Figma 的类型家族色独立于品牌和业务状态色，端口、连线、图例共用。
@@ -180,8 +166,8 @@ globalStyle(`${accessPage} .publish-review .panel-actions`, { marginBottom: 40 }
 globalStyle(`${accessPage} .endpoint-examples code`, { overflowWrap: "anywhere" });
 
 const flatAccess = `${phaseVallum} .workflow-access-flat`;
-globalStyle("#publish-draft", { scrollMarginTop: 16 });
-globalStyle(flatAccess, { flex: 1, minHeight: 0, overflowY: "auto", padding: "40px 48px 48px" });
+globalStyle("#publish-draft", { scrollMarginTop: `calc(var(--app-topbar-height) + ${vars.space.x4})` });
+globalStyle(flatAccess, { flex: 1, minHeight: 0, padding: "40px 48px 48px" });
 globalStyle(`${flatAccess} > section`, { maxWidth: 860 });
 globalStyle(`${flatAccess} h2, ${flatAccess} p`, { margin: 0 });
 globalStyle(`${flatAccess} .access-release > h2`, { fontSize: 24, lineHeight: "32px", fontWeight: 600 });

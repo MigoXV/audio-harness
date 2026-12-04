@@ -6,8 +6,6 @@ const mobile = "screen and (max-width: 900px)";
 const narrow = "screen and (max-width: 600px)";
 const desktop = "screen and (min-width: 1101px)";
 globalStyle(".ec-page-actions, .ec-inline-actions", { display: "flex", flexWrap: "wrap", gap: vars.space.x2, alignItems: "center" });
-globalStyle(".workspace-page.ec-console", { paddingTop: vars.space.x6, paddingBottom: vars.space.x4 });
-globalStyle(".ec-console .page-heading", { paddingBottom: 0, borderBottom: 0 });
 globalStyle(".ec-visually-hidden", { position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", border: 0 });
 globalStyle(".ec-capabilities", { display: "flex", alignItems: "center", flexShrink: 0, gap: vars.space.x2 });
 globalStyle(".ec-capability-tabs", {
@@ -16,11 +14,11 @@ globalStyle(".ec-capability-tabs", {
 });
 globalStyle(".ec-capability-tabs button", {
   flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5, height: 32, padding: "0 8px", border: 0,
-  borderRadius: "3px 3px 0 0", background: "transparent", color: vars.color.text, fontSize: 13, whiteSpace: "nowrap",
+  borderBottom: "1px solid transparent", background: "transparent", color: vars.color.text, fontSize: 13, whiteSpace: "nowrap",
 });
-globalStyle(".ec-capability-tabs button:hover", { background: vars.color.hover });
+globalStyle(".ec-capability-tabs button:hover", { color: vars.color.accent });
 globalStyle(".ec-capability-tabs button:focus-visible", { outlineOffset: -2 });
-globalStyle('.ec-capability-tabs button[aria-pressed="true"]', { background: vars.color.selected, boxShadow: `inset 0 -2px ${vars.color.accent}` });
+globalStyle('.ec-capability-tabs button[aria-pressed="true"]', { borderBottomColor: "currentColor", fontWeight: 500 });
 globalStyle(".ec-capability-tabs strong", { fontWeight: 600, fontVariantNumeric: "tabular-nums" });
 globalStyle(".ec-capability-short", { display: "none", "@media": { [mobile]: { display: "inline" } } });
 globalStyle(".ec-capability-long", { "@media": { [mobile]: { display: "none" } } });
@@ -110,7 +108,6 @@ globalStyle(`[data-theme="vallum"] ${overlayPanel}`, {
   background: vars.color.surfaceMuted,
   borderColor: `color-mix(in srgb, ${vars.color.textTertiary} 25%, transparent)`,
 });
-globalStyle(".ec-console .page-heading", { "@media": { "screen and (max-width: 1100px)": { alignItems: "flex-start", flexDirection: "column", gap: vars.space.x4 } } });
 globalStyle(".ec-table, .ec-table tbody", { "@media": { [mobile]: { display: "block" } } });
 globalStyle(".ec-table thead, .ec-table .ec-address, .ec-table .ec-row-references", { "@media": { [mobile]: { display: "none" } } });
 globalStyle(".ec-table tbody tr", { "@media": { [mobile]: {
@@ -124,18 +121,15 @@ globalStyle(".ec-table .ec-status", { "@media": { [mobile]: { gridColumn: "2", g
 globalStyle(".ec-table .ec-row-actions", { "@media": { [mobile]: { gridColumn: "1 / -1", marginTop: vars.space.x2 } } });
 
 // Figma 30 · 推理引擎：列表固定工具与表头，服务详情有独立任务区。
-globalStyle(".workspace-page.ec-console", { height: "calc(100dvh - 64px)", display: "flex", flexDirection: "column", padding: "32px 0 24px", minHeight: 0 });
-globalStyle(".ec-console h1", { fontSize: 24, fontWeight: 500, lineHeight: "34px" });
-globalStyle(".ec-console .page-heading", { flexShrink: 0, marginBottom: 16 });
-globalStyle(".ec-console .page-heading p", { fontSize: 12 });
+globalStyle(".workspace-page.ec-console", { display: "flex", flexDirection: "column", paddingBottom: vars.space.x6, minHeight: 0 });
+globalStyle(".ec-detail h1", { fontSize: 24, fontWeight: 500, lineHeight: "34px" });
 globalStyle(".ec-console .ec-page-actions button", { fontWeight: 400, fontSize: 14 });
 globalStyle(".ec-filters input, .ec-filters select", {
   height: 40, minHeight: 40, padding: "0 10px", fontSize: 13, fontWeight: 400, background: vars.color.surface, borderRadius: 3,
   "@media": { [mobile]: { borderRadius: vars.radius.sm } },
 });
-globalStyle(".ec-table-scroll", { flex: 1, minHeight: 0, overflow: "auto" });
 globalStyle(".ec-table", { borderTop: 0 });
-globalStyle(".ec-table thead", { position: "sticky", top: 0, zIndex: 1, background: vars.color.canvas });
+globalStyle(".ec-table thead", { position: "sticky", top: "var(--app-topbar-height, 64px)", zIndex: 1, background: vars.color.canvas });
 globalStyle(".ec-table th", { fontWeight: 400, height: 40 });
 for (const [col, width] of [[1, "21%"], [2, "12%"], [3, "24%"], [4, "16%"], [5, "8%"], [6, "19%"]] as const) globalStyle(`.ec-table th:nth-child(${col})`, { width });
 globalStyle(".ec-table tbody tr", { height: 72 });
@@ -143,20 +137,17 @@ globalStyle(".ec-name", { display: "flex", alignItems: "center", gap: 16 });
 globalStyle(".ec-name strong", { fontWeight: 500 });
 globalStyle(".ec-name small, .ec-address small, .ec-status small", { display: "block", fontFamily: vars.font.body, fontSize: 12, lineHeight: "18px", color: vars.color.textMuted, marginTop: 2 });
 globalStyle(".ec-kind-icon", { flex: "0 0 16.5px", width: 16.5, height: 16.5, background: vars.color.textMuted, maskSize: "contain", maskRepeat: "no-repeat", maskPosition: "center" });
-for (const [kind, name] of Object.entries({ asr: "imgGlyph", vad: "imgGlyph1", llm: "imgGlyph2", tts: "imgGlyph3", embedding: "imgGlyph4", denoise: "imgGlyph5", diarization: "imgGlyph3" })) globalStyle(`.ec-icon-${kind}`, { maskImage: `url('/figma-sync/engine-list-${name}.svg')` });
+for (const [kind, name] of Object.entries({ asr: "imgGlyph", vad: "imgGlyph1", llm: "imgGlyph2", tts: "imgGlyph3", embedding: "imgGlyph4", denoise: "imgGlyph5" })) globalStyle(`.ec-icon-${kind}`, { maskImage: `url('/figma-sync/engine-list-${name}.svg')` });
+globalStyle(".ec-icon-diarization", { maskImage: "url('/workflow-icons/people.svg')" });
 globalStyle(".ec-status .status-chip", { background: "transparent", padding: 0, borderRadius: 0, fontWeight: 400 });
 globalStyle(".ec-status .engine-unhealthy, .ec-status .engine-unavailable", { color: vars.color.danger });
 globalStyle(".ec-table-footer", { display: "flex", justifyContent: "space-between", color: vars.color.textMuted, fontSize: 12, padding: "12px 8px 0", flexShrink: 0 });
-globalStyle(".workspace-page.ec-console.ec-list", { "@media": { [mobile]: { width: "calc(100% - 32px)", height: "calc(100dvh - 56px)", paddingTop: 24 } } });
-globalStyle(".ec-list .page-heading h1", { "@media": { [mobile]: { margin: 0, fontSize: 28, lineHeight: "35px", fontWeight: 700 } } });
-globalStyle(".ec-console.ec-list .page-heading", { flexDirection: "row", alignItems: "center", gap: vars.space.x2 });
-globalStyle(".ec-list .ec-page-actions", { flexWrap: "nowrap", flexShrink: 0 });
-globalStyle(".ec-actions-menu", { position: "relative" });
+globalStyle(".ec-list .ec-page-actions", { position: "relative", flexWrap: "nowrap", flexShrink: 0 });
 globalStyle(".ec-list button.ec-actions-trigger", { width: 40, padding: 0, border: 0, fontSize: 22, lineHeight: 1 });
 globalStyle('.ec-actions-trigger[aria-expanded="true"]', { background: vars.color.hover });
 globalStyle(".ec-actions-options", {
   position: "absolute", insetInlineEnd: 0, top: `calc(100% + ${vars.space.x1})`, zIndex: 4, width: "max-content", minWidth: 168,
-  display: "grid", gap: 2, padding: 4, border: `1px solid ${vars.color.lineStrong}`, borderRadius: vars.radius.md, background: vars.color.surface,
+  display: "grid", gap: 2, padding: 4,
 });
 globalStyle(".ec-actions-options button", {
   minHeight: 36, textAlign: "start", whiteSpace: "nowrap", color: vars.color.text, background: "transparent", border: 0,
@@ -182,7 +173,7 @@ globalStyle(".ec-service-heading p", { margin: "4px 0 0", fontSize: 12 });
 globalStyle(".ec-service-heading .ec-page-actions", { marginLeft: "auto" });
 globalStyle(".ec-service-icon", { flex: "0 0 32px", width: 32, height: 32, background: vars.color.textMuted, maskImage: "url('/figma-sync/engine-detail-img1.svg')", maskSize: "contain", maskRepeat: "no-repeat" });
 globalStyle(".ec-service-views", { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 });
-globalStyle(".ec-service-scroll", { flex: 1, minHeight: 0, overflowY: "auto", paddingTop: 16 });
+globalStyle(".ec-service-content", { paddingTop: 16 });
 globalStyle(".ec-service-overview", { display: "grid", gridTemplateColumns: "minmax(0, 728fr) minmax(240px, 360fr)", gap: 32, alignItems: "start" });
 globalStyle('.ec-service-overview[data-state="inactive"]', { display: "none" });
 globalStyle(".ec-service-detail h2", { fontSize: 18, fontWeight: 500, margin: "0 0 24px" });
@@ -201,10 +192,10 @@ globalStyle(".ec-service-management strong", { fontWeight: 400 });
 globalStyle(".ec-service-management p", { fontSize: 12, marginTop: 24 });
 globalStyle(".ec-service-detail .ec-detail-tabs", { gap: 24, flexShrink: 0 });
 globalStyle(".ec-service-detail .ec-detail-tabs button", { minWidth: 96, textAlign: "left", padding: "8px 0", fontSize: 14, fontWeight: 400 });
-globalStyle(".workspace-page.ec-console.ec-detail", { "@media": { [mobile]: {
-  width: "calc(100% - 32px)", height: "calc(100dvh - 56px)", paddingTop: 12, overflowY: "auto",
-} } });
-globalStyle(".ec-detail .ec-service-detail, .ec-detail .ec-service-scroll", { "@media": { [mobile]: { flex: "none", overflowY: "visible" } } });
+globalStyle(".workspace-page.ec-console.ec-detail", {
+  paddingTop: vars.space.x8,
+  "@media": { [mobile]: { width: "calc(100% - 32px)", paddingTop: 12 } },
+});
 globalStyle(".ec-service-heading", { "@media": { [mobile]: { alignItems: "flex-start", flexDirection: "column", gap: 12, marginBottom: 12 } } });
 globalStyle(".ec-service-heading .ec-page-actions", { "@media": { [mobile]: { marginLeft: 0 } } });
 globalStyle(".ec-service-heading .ec-service-icon", { "@media": { [mobile]: { display: "none" } } });
@@ -221,10 +212,13 @@ globalStyle(".ec-editor-register", {
   left: "50vw", width: "75vw", height: "min(540px, 100dvh - 32px)",
   "@media": { [mobile]: { width: "calc(100vw - 32px)", height: "auto", maxHeight: "min(840px, 100dvh - 32px)" } },
 });
-globalStyle(".ec-editor-edit", { width: 560, height: "min(760px, 100dvh - 32px)" });
+globalStyle(".ec-editor-edit", {
+  width: "75vw", height: "min(760px, 100dvh - 32px)",
+  "@media": { [mobile]: { width: "calc(100vw - 32px)" } },
+});
 globalStyle(".ec-editor-form .ec-drawer-body", { display: "flex", flexDirection: "column" });
 globalStyle(".ec-editor-columns, .ec-drawer-body > .ec-advanced", { flexShrink: 0 });
-globalStyle(".ec-editor-register .ec-editor-columns", {
+globalStyle(".ec-editor-columns", {
   display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", columnGap: vars.space.x6,
   "@media": { [mobile]: { gridTemplateColumns: "minmax(0, 1fr)" } },
 });
@@ -322,17 +316,10 @@ globalStyle(".ec-filters label:has(select)::after", { content: "''", position: "
 globalStyle(".ec-filters select", { appearance: "none", paddingRight: 32 });
 
 const desktopList = ".workspace-page.ec-console.ec-list";
-globalStyle(desktopList, { "@media": { [desktop]: {
-  width: `calc(100% - 2 * ${vars.space.x12})`, maxWidth: "none", containerType: "inline-size",
-} } });
-// 滚动条使用右侧留白，表头和记录始终按页面内容宽度计算列宽。
-globalStyle(`${desktopList} .ec-table-scroll`, { "@media": { [desktop]: { marginInlineEnd: -16, overflowX: "hidden" } } });
-globalStyle(`${desktopList} .ec-table`, { "@media": { [desktop]: { width: "100cqi" } } });
 globalStyle(`${desktopList} .ec-table th`, { "@media": { [desktop]: { width: "auto" } } });
 [280, 136, 384, 224, 96, 224].forEach((width, index) => {
-  const proportion = width / 1344 * 100;
   globalStyle(`${desktopList} .ec-table col:nth-child(${index + 1})`, { "@media": { [desktop]: {
-    width: [`${proportion}%`, `round(nearest, ${proportion}cqi, 1px)`],
+    width: `${width / 1344 * 100}%`,
   } } });
 });
 

@@ -29,7 +29,8 @@ describe("workspace navigation", () => {
     render(<MemoryRouter initialEntries={[path]}><ShellNavigation overview={null} failed={false} onRefresh={vi.fn()} /></MemoryRouter>);
     const menu = document.querySelector<HTMLDetailsElement>(".navigation-resources")!;
     expect(menu).toHaveClass("active");
-    expect(menu.querySelector("summary")).toHaveTextContent(/^资源⌄$/);
+    expect(menu.querySelector("summary")).toHaveTextContent(/^资源$/);
+    expect(menu.querySelector("summary .workflow-ui-icon")).toHaveAttribute("aria-hidden", "true");
     expect(menu.querySelector("summary")).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("banner").querySelector(".mobile-current-link")).toHaveTextContent(name);
     expect([...menu.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["后端智能体", "向量检索"]);
@@ -49,6 +50,9 @@ describe("workspace navigation", () => {
     expect(menu.querySelector("summary")).toHaveAttribute("aria-current", "true");
     menu.open = true;
     fireEvent.pointerDown(screen.getByRole("button", { name: /切换到/ }));
+    expect(menu.open).toBe(false);
+    menu.open = true;
+    fireEvent.pointerDown(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("link", { name: "运行" }));
     expect(menu.open).toBe(false);
   });
 });

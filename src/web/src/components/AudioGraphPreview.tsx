@@ -75,6 +75,8 @@ function PreviewCanvas({ document, nodeTypes }: Props) {
         fitViewOptions={fitOptions}
         minZoom={.01}
         maxZoom={1.6}
+        zoomOnScroll={false}
+        preventScrolling={false}
         onMove={(_event, viewport) => setZoom(viewport.zoom)}
         nodesConnectable={false}
         nodesDraggable={false}

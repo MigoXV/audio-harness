@@ -1,5 +1,4 @@
 import { globalStyle } from "@vanilla-extract/css";
-import tokens from "./av.tokens.json";
 import { vars } from "./theme.css";
 import "./objectScrolling.css";
 
@@ -22,16 +21,27 @@ globalStyle("h3", { marginBottom: vars.space.x1, fontSize: 15 });
 globalStyle("p", { color: vars.color.textMuted });
 
 const narrowTopbar = "screen and (max-width: 900px)";
-globalStyle(".app-shell-new", { minHeight: "100vh", background: vars.color.canvas });
-globalStyle('[data-theme="vallum"], [data-theme="vallum"] .app-shell-new', { background: vars.color.surfaceMuted });
+globalStyle(".app-shell-new", {
+  vars: {
+    "--app-shell-background": vars.color.canvas, "--app-topbar-height": "64px", "--app-inline-padding": vars.space.x8,
+  },
+  minHeight: "100dvh", background: "var(--app-shell-background)",
+  "@media": {
+    "screen and (max-width: 1100px)": { vars: { "--app-inline-padding": vars.space.x4 } },
+    [narrowTopbar]: { vars: { "--app-topbar-height": "56px" } },
+    "screen and (max-width: 360px)": { vars: { "--app-inline-padding": vars.space.x2 } },
+  },
+});
+globalStyle('[data-theme="vallum"]', { background: vars.color.surfaceMuted });
+globalStyle('[data-theme="vallum"] .app-shell-new', { vars: { "--app-shell-background": vars.color.surfaceMuted } });
 globalStyle(".sidebar", { display: "none" });
 globalStyle(".topbar", {
-  position: "sticky", top: 0, zIndex: 20, minHeight: 64, display: "flex", alignItems: "center", justifyContent: "space-between",
-  gap: vars.space.x4, padding: "0 32px", background: "inherit",
+  position: "sticky", top: 0, zIndex: 20, minHeight: "var(--app-topbar-height)", display: "flex", alignItems: "center", justifyContent: "space-between",
+  gap: vars.space.x4, padding: "0 var(--app-inline-padding)", background: "inherit",
   "@media": {
-    "screen and (max-width: 1100px)": { gap: vars.space.x2, paddingInline: vars.space.x4 },
-    [narrowTopbar]: { minHeight: 56, display: "grid", gridTemplateColumns: "42px minmax(0, 1fr) max-content" },
-    "screen and (max-width: 360px)": { gap: vars.space.x1, paddingInline: vars.space.x2 },
+    "screen and (max-width: 1100px)": { gap: vars.space.x2 },
+    [narrowTopbar]: { display: "grid", gridTemplateColumns: "42px minmax(0, 1fr) max-content" },
+    "screen and (max-width: 360px)": { gap: vars.space.x1 },
   },
 });
 globalStyle(".brand", { display: "flex", alignItems: "center", gap: vars.space.x3, color: vars.color.text, textDecoration: "none" });
@@ -50,8 +60,25 @@ globalStyle(".health-dot.healthy", { background: vars.color.success });
 globalStyle(".health-dot.error", { background: vars.color.danger });
 globalStyle(".status-link", { color: vars.color.textMuted, fontSize: 12, textDecoration: "none", whiteSpace: "nowrap" });
 globalStyle(".status-link:hover", { color: vars.color.text, textDecoration: "underline", textUnderlineOffset: 3 });
-globalStyle(".app-content", { minHeight: "calc(100vh - 64px)" });
+globalStyle(".app-content", { minHeight: "calc(100dvh - var(--app-topbar-height))" });
 globalStyle(".workspace-page", { width: "min(1120px, calc(100% - 48px))", margin: "0 auto", padding: "48px 0 96px" });
+const listPage = ".workspace-page:is(.object-list-page, .ec-list)";
+const listHeading = `${listPage} > .page-heading`;
+
+globalStyle(listPage, {
+  width: `min(1232px, calc(100% - 2 * ${vars.space.x6}))`,
+  paddingTop: vars.space.x8,
+  "@media": { "screen and (max-width: 900px)": { width: `calc(100% - 2 * ${vars.space.x4})`, paddingTop: vars.space.x6 } },
+});
+globalStyle(listHeading, {
+  display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", justifyItems: "end",
+  minHeight: 40, gap: vars.space.x2, marginBottom: vars.space.x4, paddingBottom: 0,
+  "@media": { "screen and (max-width: 360px)": { gridTemplateColumns: "minmax(0, 1fr)" } },
+});
+globalStyle(`${listHeading} > h1`, {
+  justifySelf: "start", margin: 0, fontSize: 24, fontWeight: 500, lineHeight: "34px",
+});
+globalStyle(`${listHeading} .primary-button`, { inlineSize: 132 });
 globalStyle(".page-heading, .workflow-heading", { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: vars.space.x8, paddingBottom: 26, borderBottom: 0 });
 globalStyle(".page-heading p:last-child, .workflow-heading p", { maxWidth: 650, marginBottom: 0, fontSize: 13, lineHeight: 1.6 });
 globalStyle(".eyebrow", { marginBottom: vars.space.x1, color: vars.color.textFaint, fontSize: 12, fontWeight: 700, letterSpacing: ".09em" });
@@ -97,7 +124,7 @@ globalStyle(".inline-error", { marginTop: vars.space.x3, padding: "9px 0", borde
 globalStyle(".success-block", { margin: "18px 0", padding: "13px 0", borderTop: 0, color: vars.color.text, fontWeight: vars.weight.item });
 globalStyle(".empty-state", { display: "grid", placeItems: "center", gap: vars.space.x1, minHeight: 180, padding: 28, color: vars.color.textMuted, textAlign: "center" });
 
-globalStyle(".workflow-table", { overflowX: "auto", borderTop: `1px solid ${vars.color.lineStrong}` });
+globalStyle(".workflow-table", { borderTop: `1px solid ${vars.color.lineStrong}` });
 globalStyle(".workflow-row", { width: "100%", minHeight: 68, display: "grid", gridTemplateColumns: "1.35fr .9fr .5fr .7fr 1fr 28px", alignItems: "center", gap: vars.space.x4, padding: "12px 0", border: 0, borderBottom: `1px solid ${vars.color.line}`, background: "transparent", color: vars.color.text, textAlign: "left" });
 globalStyle("button.workflow-row:hover", { background: vars.color.hover });
 globalStyle(".table-header", { minHeight: 38, color: vars.color.textMuted, fontSize: 12, fontWeight: 400, textTransform: "uppercase", letterSpacing: ".04em" });
@@ -222,7 +249,7 @@ globalStyle(".stream-event-summaries summary", { paddingBottom: vars.space.x3, b
 globalStyle(".stream-event-summaries summary small", { marginLeft: "auto", color: vars.color.textMuted, fontSize: 12, fontWeight: 400 });
 globalStyle(".stream-event-summaries summary i, .backend-runtime-details summary i", { color: vars.color.textMuted, fontStyle: "normal", transition: "transform .16s ease" });
 globalStyle(".stream-event-summaries details[open] summary i, .backend-runtime-details[open] summary i", { transform: "rotate(180deg)" });
-globalStyle(".stream-event-summaries details > div", { display: "grid", maxHeight: 320, overflowY: "auto" });
+globalStyle(".stream-event-summaries details > div", { display: "grid" });
 globalStyle(".stream-event-summaries article", { display: "grid", gridTemplateColumns: "minmax(180px, .8fr) auto auto minmax(0, 1fr)", alignItems: "center", gap: vars.space.x3, padding: "10px 0", borderBottom: `1px solid ${vars.color.line}`, fontSize: 12 });
 globalStyle(".stream-event-summaries article > *", { minWidth: 0 });
 globalStyle(".stream-event-summaries article code, .stream-event-summaries article span", { overflowWrap: "anywhere" });
@@ -232,7 +259,7 @@ globalStyle(".stream-event-status-streaming", { color: vars.color.text, backgrou
 globalStyle(".stream-event-status-completed", { color: vars.color.text, background: vars.color.successSoft });
 globalStyle(".event-log", { minWidth: 0, borderTop: `1px solid ${vars.color.lineStrong}` });
 globalStyle(".event-log summary", { padding: "16px 0", cursor: "pointer", fontWeight: 700 });
-globalStyle(".event-log > div", { maxHeight: 360, overflow: "auto", borderTop: `1px solid ${vars.color.line}` });
+globalStyle(".event-log > div", { overflowX: "auto", borderTop: `1px solid ${vars.color.line}` });
 globalStyle(".event-row", { display: "grid", gridTemplateColumns: "76px minmax(180px,.8fr) auto 1fr", gap: vars.space.x3, padding: "9px 0", borderBottom: `1px solid ${vars.color.line}`, fontSize: 12 });
 globalStyle(".event-row > *", { minWidth: 0 });
 globalStyle(".event-row code, .event-row span", { overflowWrap: "anywhere" });
@@ -244,7 +271,7 @@ globalStyle(".backend-runtime-details summary", { padding: "0 0 14px", borderBot
 globalStyle(".backend-runtime-details summary > div", { display: "grid", gap: 2 });
 globalStyle(".backend-runtime-details summary strong", { fontSize: 16 });
 globalStyle(".backend-runtime-details summary small", { color: vars.color.textMuted, fontSize: 12 });
-globalStyle(".backend-runtime-content", { display: "grid", maxHeight: 360, overflowY: "auto", paddingRight: 4 });
+globalStyle(".backend-runtime-content", { display: "grid", paddingRight: 4 });
 globalStyle(".backend-progress-text", { maxHeight: 180, marginTop: vars.space.x4, padding: vars.space.x3, overflowY: "auto", whiteSpace: "pre-wrap", background: vars.color.surfaceMuted, fontFamily: vars.font.mono, fontSize: 12 });
 globalStyle(".backend-tool-list", { display: "grid", marginTop: vars.space.x4, borderTop: `1px solid ${vars.color.line}` });
 globalStyle(".backend-tool-list article", { display: "grid", gridTemplateColumns: "70px minmax(120px,.5fr) 1fr", alignItems: "start", gap: vars.space.x3, padding: "10px 0", borderBottom: `1px solid ${vars.color.line}` });
@@ -709,48 +736,51 @@ globalStyle(".topbar .status-link", {
 });
 globalStyle(".topbar .status-link > span:last-child", { "@media": { [narrowTopbar]: { display: "none" } } });
 globalStyle(".primary-navigation", {
-  display: "grid", gridTemplateColumns: "95px 100px 81px 75px 55px", alignItems: "center", gap: vars.space.x2,
+  display: "grid", gridTemplateColumns: "100px 100px 85px 76px 42px", alignItems: "center",
   "@media": { [narrowTopbar]: { display: "none" } },
 });
 globalStyle(".navigation-group", { position: "relative" });
-globalStyle(".navigation-group summary, .navigation-group-link", { position: "relative", display: "flex", alignItems: "center", gap: vars.space.x2, minHeight: 40, padding: "8px 8px 8px 12px", border: 0, borderRadius: vars.radius.sm, color: vars.color.textMuted, fontSize: 15, fontWeight: 400, lineHeight: "24px", textDecoration: "none", listStyle: "none", cursor: "pointer", whiteSpace: "nowrap" });
-globalStyle(".navigation-group summary", { justifyContent: "center", paddingInline: vars.space.x3 });
+globalStyle(".navigation-group summary, .navigation-group-link", { display: "flex", alignItems: "center", justifySelf: "start", gap: vars.space.x1, minHeight: 40, padding: "8px 0", border: 0, color: vars.color.text, fontSize: 15, fontWeight: 400, lineHeight: "24px", textDecoration: "none", listStyle: "none", cursor: "pointer", whiteSpace: "nowrap" });
+globalStyle(".topbar .navigation-label", { color: "inherit", fontSize: "inherit" });
+globalStyle(".navigation-group summary .workflow-ui-icon", { flexShrink: 0, color: "inherit", backgroundColor: "currentColor" });
+globalStyle(".navigation-group[open] summary .workflow-ui-icon", { transform: "rotate(180deg)" });
 globalStyle(".mobile-current-link", {
-  display: "none", fontSize: 14, textAlign: "center", textOverflow: "ellipsis", overflow: "hidden", paddingInline: vars.space.x1,
+  display: "none", justifySelf: "stretch", fontSize: 14, textAlign: "center", textOverflow: "ellipsis", overflow: "hidden", paddingInline: vars.space.x1,
   "@media": { [narrowTopbar]: { display: "block" } },
 });
 globalStyle(".navigation-group summary::-webkit-details-marker", { display: "none" });
-globalStyle(".navigation-group summary:hover, .navigation-group-link:hover", { background: vars.color.hover });
-globalStyle(".navigation-group.active > summary, .navigation-group-link.active", { color: vars.color.text, fontWeight: 500 });
-globalStyle(".navigation-group.active > summary::after, .navigation-group-link.active::after", {
-  content: '""', position: "absolute", bottom: 0, left: "50%", transform: "translateX(-50%)",
-  width: 16, height: 2, borderRadius: 1, background: vars.color.focus,
+globalStyle(".navigation-group summary:hover, .navigation-group[open] > summary, .navigation-group-link:hover, .navigation-popover a:hover, .mobile-navigation-dialog nav a:hover", { color: vars.color.accent });
+globalStyle(".navigation-group.active > summary .navigation-label, .navigation-group-link.active .navigation-label, .mobile-current-link.active, .navigation-popover a.active, .mobile-navigation-dialog nav a.active", {
+  fontWeight: 500, textDecoration: "underline", textUnderlineOffset: "6px", textDecorationThickness: "1px",
 });
-globalStyle(".navigation-popover", { position: "absolute", zIndex: 30, top: "calc(100% + 8px)", left: 0, minWidth: 200, display: "grid", padding: vars.space.x2, border: `1px solid ${vars.color.lineStrong}`, borderRadius: vars.radius.md, background: vars.color.surface, boxShadow: vars.shadow.floating });
-globalStyle(".navigation-popover a", { minHeight: 40, padding: "8px 12px", border: 0, borderRadius: vars.radius.sm, color: vars.color.text, fontSize: 14, fontWeight: 400 });
-globalStyle(".navigation-popover a:hover", { background: vars.color.hover });
-globalStyle(".navigation-popover a.active", { background: vars.color.selected });
+globalStyle(".navigation-popover", {
+  position: "absolute", zIndex: 30, top: "calc(100% + 8px)", left: -12, minWidth: 176, display: "grid", padding: vars.space.x2,
+});
+globalStyle(".navigation-popover, .ec-actions-options", {
+  border: `1px solid ${vars.color.lineStrong}`, borderRadius: vars.radius.md,
+  background: "var(--app-shell-background)", boxShadow: `0 4px 12px color-mix(in srgb, ${vars.color.text} 10%, transparent)`,
+});
+globalStyle(".navigation-popover a", { minHeight: 40, padding: "8px 12px", color: vars.color.text, fontSize: 14, fontWeight: 400, textDecoration: "none" });
 globalStyle(".mobile-navigation-trigger", {
-  display: "none", minHeight: 32, padding: "4px 12px", border: `1px solid ${vars.color.line}`, borderRadius: vars.radius.sm,
-  background: vars.color.quietSurface, color: vars.color.text, fontSize: 12, whiteSpace: "nowrap",
+  display: "none", minHeight: 32, padding: "4px 8px", border: 0,
+  background: "transparent", color: vars.color.text, fontSize: 12, whiteSpace: "nowrap",
   "@media": { [narrowTopbar]: { display: "inline-flex", gap: vars.space.x2, alignItems: "center" } },
 });
-globalStyle('[data-theme="vallum"] .mobile-navigation-trigger:not(:hover)', { backgroundColor: tokens.color.vallum.ivory.$value });
 globalStyle(".theme-toggle", { display: "grid", placeItems: "center", width: 50, height: 32, padding: 0, border: 0, borderRadius: vars.radius.sm, background: "transparent" });
 globalStyle(".theme-toggle-icon", {
   width: 15, height: 15, background: vars.color.textMuted,
   maskImage: "url('/figma-sync/theme-moon.svg')", maskSize: "contain", maskPosition: "center", maskRepeat: "no-repeat",
 });
 globalStyle('[data-theme="abyssus"] .theme-toggle-icon', { maskImage: "url('/figma-sync/theme-sun.svg')" });
-globalStyle(".theme-toggle:hover, .mobile-navigation-trigger:hover", { background: vars.color.hover });
+globalStyle(".theme-toggle:hover", { background: vars.color.hover });
+globalStyle(".mobile-navigation-trigger:hover", { color: vars.color.accent });
 globalStyle(".mobile-navigation-dialog", { position: "fixed", zIndex: 51, top: 0, right: 0, bottom: 0, width: "min(360px, 100%)", overflowY: "auto", background: vars.color.surface, borderLeft: `1px solid ${vars.color.line}`, padding: vars.space.x6 });
 globalStyle(".mobile-navigation-dialog > header, .mobile-navigation-dialog > footer", { display: "flex", alignItems: "center", justifyContent: "space-between", gap: vars.space.x4, paddingBottom: vars.space.x4, borderBottom: `1px solid ${vars.color.line}` });
 globalStyle(".mobile-navigation-dialog h2", { fontSize: 18 });
 globalStyle(".mobile-navigation-dialog p", { margin: 0, fontSize: 13 });
 globalStyle(".mobile-navigation-dialog nav section", { paddingBlock: vars.space.x6, borderBottom: `1px solid ${vars.color.line}` });
 globalStyle(".mobile-navigation-dialog nav h2", { fontSize: 12, color: vars.color.textMuted });
-globalStyle(".mobile-navigation-dialog nav a", { display: "block", padding: "12px", borderRadius: vars.radius.sm, textDecoration: "none" });
-globalStyle(".mobile-navigation-dialog nav a.active", { background: vars.color.selected });
+globalStyle(".mobile-navigation-dialog nav a", { display: "block", padding: "12px", textDecoration: "none" });
 globalStyle(".mobile-navigation-dialog > footer", { paddingTop: vars.space.x6, borderBottom: 0, fontSize: 12 });
 globalStyle(".engine-detail-link", { minHeight: 32, alignSelf: "flex-start", textAlign: "left" });
 globalStyle(".primary-button:hover:not(:disabled)", { outline: `1px solid ${vars.color.primaryBg}`, outlineOffset: 2 });

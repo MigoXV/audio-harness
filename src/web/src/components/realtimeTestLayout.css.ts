@@ -6,13 +6,13 @@ const agent = `${page}.agent-workspace`;
 const workflow = `${page}:not(.agent-workspace)`;
 
 globalStyle(`${page}.workspace-page`, {
-  width: "100%", maxWidth: "none", height: "calc(100dvh - 64px)", minHeight: 0, margin: 0, padding: 0,
+  width: "100%", maxWidth: "none", margin: 0, padding: 0,
   display: "flex", flexDirection: "column", background: vars.color.surfaceMuted,
 });
 globalStyle(`${page} > .workflow-detail-layout`, { flex: 1, display: "flex", flexDirection: "column", height: "auto", minHeight: 0, gap: 0 });
 globalStyle(`${page} > .workflow-detail-layout > .agent-stage`, { flex: 1 });
 globalStyle(`${page} .workflow-detail-content`, {
-  flex: 1, minHeight: 0, overflowY: "auto", padding: `18px ${vars.space.x12} ${vars.space.x12}`,
+  flex: 1, minHeight: 0, padding: `18px ${vars.space.x12} ${vars.space.x12}`,
   border: 0, borderRadius: 0, background: vars.color.surfaceMuted,
 });
 globalStyle(`${page} .workflow-detail-content > .workflow-test-content`, { width: "100%", maxWidth: 1080, marginInline: 0 });

@@ -11,6 +11,8 @@ import type { AudioHarnessApi, AudioWorkflowDocument, VoiceAgentDefinition } fro
 vi.mock("./features/engines/console.css", () => ({}));
 vi.mock("./components/workflowWorkspace.css", () => ({}));
 vi.mock("./components/realtimeTestLayout.css", () => ({}));
+// Chromium covers the viewport layout and animation. jsdom cannot resolve dvh math.
+vi.mock("./pages/homePage.css", () => ({}));
 
 const document: AudioWorkflowDocument = {
   schema_version: 1,
@@ -262,11 +264,20 @@ describe("typed audio workflow control plane", () => {
     }
   });
 
-  it("uses audio workflows as the product home", async () => {
+  it("opens the cover at the product home and links to workflows", async () => {
     const { api } = fakeApi(); renderApp(api);
-    expect(screen.getByRole("link", { name: "Audio Harness 首页" })).toHaveAttribute("href", "/audio-workflows");
+    const home = screen.getByRole("link", { name: "Audio Harness 首页" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(screen.getByRole("heading", { name: "Audio Harness" })).toBeInTheDocument();
+    expect(screen.getByText("语音能力编排")).toBeVisible();
+    expect(api.listAudioWorkflows).not.toHaveBeenCalled();
+    const navigation = screen.getByRole("navigation", { name: "主导航" });
+    expect(navigation.querySelector("[aria-current]")).toBeNull();
+    fireEvent.click(within(navigation).getByRole("link", { name: "语音工作流" }));
     expect(await screen.findByRole("heading", { name: "语音推理工作流" })).toBeVisible();
     expect(await screen.findByText("主语音图")).toBeVisible();
+    fireEvent.click(home);
+    expect(screen.getByRole("heading", { name: "Audio Harness" })).toBeInTheDocument();
   });
 
   it("opens the workflow overview from the list and previews the activity snapshot", async () => {
@@ -287,6 +298,23 @@ describe("typed audio workflow control plane", () => {
     expect(screen.getByRole("link", { name: "编辑工作流" })).toHaveAttribute("href", "/audio-workflows/wf-1?tab=build");
     expect(api.validateAudioWorkflow).not.toHaveBeenCalled();
     expect(saveAudioWorkflowDraft).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/audio-workflows", "listAudioWorkflows", "主语音图"],
+    ["/voice-agents", "listVoiceAgents", "语音助手"],
+  ] as const)("offers a retry after the list fails to load at %s", async (path, method, name) => {
+    const { api } = fakeApi();
+    vi.mocked(api[method]).mockRejectedValueOnce(new Error("列表暂时不可用"));
+    renderApp(api, path);
+
+    const failure = await screen.findByRole("alert");
+    expect(failure).toHaveTextContent("列表暂时不可用");
+    fireEvent.click(within(failure).getByRole("button", { name: "重试" }));
+
+    expect(await screen.findByRole("link", { name: new RegExp(name) })).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "刷新" })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -323,7 +351,11 @@ describe("typed audio workflow control plane", () => {
     vi.mocked(api.listAudioWorkflows).mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve; }));
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
-    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    fireEvent.click(screen.getByRole("button", { name: /打开导航/ }));
+    const navigation = await screen.findByRole("dialog", { name: "工作空间导航" });
+    fireEvent.click(within(navigation).getByRole("button", { name: "刷新" }));
+    fireEvent.click(within(navigation).getByRole("button", { name: "关闭导航" }));
+    await waitFor(() => expect(api.listAudioWorkflows).toHaveBeenCalledTimes(3));
     expect(trigger).toBeVisible();
     expect(trigger).toHaveAttribute("aria-busy", "true");
     fireEvent.keyDown(trigger, { key: "Enter" });

@@ -34,6 +34,7 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
     try {
       const workflows = await api.listAudioWorkflows();
       setItems(workflows.filter(item => !deletedIds.current.has(item.id)));
+      setError(null);
     }
     catch (reason) { setError(errorMessage(reason, "语音工作流读取失败。")); }
     finally { setLoading(false); }
@@ -87,7 +88,7 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
   return <main className="workspace-page object-list-page workflow-list-page">
     <Dialog.Root open={creating} onOpenChange={changeCreateOpen}>
       <header className="page-heading">
-        <div><h1 ref={heading} tabIndex={-1}>语音推理工作流</h1><p>{items.length} 个工作流</p></div>
+        <h1 ref={heading} tabIndex={-1}>语音推理工作流</h1>
         <Dialog.Trigger className="primary-button">新建语音工作流</Dialog.Trigger>
       </header>
       <Dialog.Portal>
@@ -125,13 +126,13 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-    {error && <div className="alert alert-error">{error}</div>}
+    {error && <div className="alert alert-error" role="alert"><span>{error}</span><button className="text-button" disabled={loading} onClick={() => void load()}>重试</button></div>}
     {deleteError && <div className="alert alert-error" role="alert"><span>{deleteError}</span><button className="text-button" onClick={() => setDeleteError(null)}>关闭</button></div>}
     {deleteNotice && <p className="object-operation-message" role="status">{deleteNotice}</p>}
-    <section className="panel object-list-panel"><div className="panel-heading"><h2 className="sr-only">工作流列表</h2><button className="secondary-button" onClick={() => void load()}>刷新</button></div>
+    <section className="panel object-list-panel">
       {loading && items.length === 0 ? <div className="empty-state">正在加载…</div> : <div className="workflow-table" aria-busy={loading}>
         <div className="workflow-row table-header"><span>工作流</span><span>Slug</span><span>草稿</span><span>活动版本</span><span>接入</span><span /></div>
-        <div className="object-records" tabIndex={0} role="region" aria-label="工作流记录">{items.map(item => <div className="workflow-row" key={item.id}>
+        <div className="object-records" role="region" aria-label="工作流记录">{items.map(item => <div className="workflow-row" key={item.id}>
           <Link className="object-record-link" to={workflowHref(item.id)}>
             <span><strong>{item.name}</strong><small>{item.description ?? "类型化语音 DAG"}</small></span>
             <span><code>{item.slug}</code></span>

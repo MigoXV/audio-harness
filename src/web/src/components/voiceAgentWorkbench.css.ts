@@ -4,13 +4,16 @@ import { vars } from "../styles/theme.css";
 const desktop = "screen and (min-width: 1101px)";
 
 // 智能体详情的四个阶段共用对象栏与页签，避免切换阶段时入口跳位。
-globalStyle(".agent-workspace.workspace-page", { "@media": { [desktop]: { width: "100%", margin: 0, padding: 0, height: "calc(100dvh - 64px)" } } });
-globalStyle(".agent-workspace .agent-workbench", { gap: 0, "@media": { [desktop]: { height: "100%", minHeight: 0, gridTemplateColumns: "200px minmax(0, 1fr)" } } });
+globalStyle(".agent-workspace.workspace-page", { "@media": { [desktop]: { width: "100%", margin: 0, padding: 0 } } });
+globalStyle(".agent-workspace.workspace-page:not(.agent-section-page)", { "@media": { [desktop]: { height: "calc(100dvh - 64px)" } } });
+globalStyle(".agent-workspace .agent-workbench", { gap: 0, "@media": { [desktop]: { minHeight: 0, gridTemplateColumns: "200px minmax(0, 1fr)" } } });
+globalStyle(".agent-workspace > .audio-builder", { "@media": { [desktop]: { height: "100%" } } });
 globalStyle(".agent-workspace .agent-workbench.palette-closed", { "@media": { [desktop]: { gridTemplateColumns: "52px minmax(0, 1fr)" } } });
 globalStyle(".agent-workbench .workbench-sidebar", { background: vars.color.canvas, border: 0, borderRadius: 0, minHeight: 0, "@media": { [desktop]: { width: "100%", height: "100%", position: "static" } } });
 globalStyle(".agent-workbench.palette-open .workbench-sidebar > header", { display: "none" });
-globalStyle(".agent-workbench.palette-open .workbench-sidebar-body", { height: "100%", minHeight: 0, overflow: "hidden" });
-globalStyle(".agent-sidebar-content", { flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", padding: "28px 20px 24px" });
+globalStyle(".audio-builder.agent-workbench.palette-open .workbench-sidebar-body", { height: "100%", minHeight: 0, overflow: "hidden" });
+globalStyle(".agent-sidebar-content", { flex: 1, minHeight: 0, padding: "28px 20px 24px" });
+globalStyle(".audio-builder .agent-sidebar-content", { overflowY: "auto", overscrollBehavior: "contain" });
 globalStyle(".agent-workbench .builder-workflow-summary", { padding: 0, border: 0 });
 globalStyle(".agent-workbench .builder-back-link", { marginBottom: 28 });
 globalStyle(".agent-workbench .builder-workflow-title", { flexDirection: "column", alignItems: "flex-start", gap: 4 });
@@ -32,7 +35,7 @@ globalStyle(".agent-toolbar .builder-detail-navigation a", { display: "flex", ju
 globalStyle(".agent-toolbar .builder-detail-navigation a.active", { color: vars.color.text, borderBottomColor: vars.color.accent, fontWeight: 500 });
 globalStyle(".agent-canvas-summary", { flexShrink: 0, minHeight: 28, margin: 0, padding: "0 24px", color: vars.color.textMuted, fontSize: 11 });
 globalStyle(".agent-stage .audio-canvas", { flex: 1, minHeight: 440, height: "auto", border: 0, borderRadius: 0, background: vars.color.canvas, "@media": { [desktop]: { minHeight: 0 } } });
-globalStyle(".agent-stage .workflow-detail-content", { flex: 1, minHeight: 0, height: "auto", overflowY: "auto", border: 0, borderRadius: 0, background: vars.color.canvas, padding: 24 });
+globalStyle(".agent-stage .workflow-detail-content", { flex: 1, minHeight: 0, border: 0, borderRadius: 0, background: vars.color.canvas, padding: 24 });
 globalStyle(".agent-workbench .react-flow__controls", { display: "flex", flexDirection: "row", gap: 4, margin: 24, padding: 4, border: 0, borderRadius: vars.radius.sm, background: vars.color.surface, boxShadow: "none" });
 globalStyle(".agent-workbench .react-flow__controls-button", { width: 32, height: 32, padding: 8, border: 0, background: "transparent" });
 globalStyle(".agent-workbench .react-flow__controls-button:hover", { background: vars.color.hover });

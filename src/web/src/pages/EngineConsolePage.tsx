@@ -19,7 +19,7 @@ interface EngineListSnapshot {
   health: HealthFilter;
   sort: string;
   page: number;
-  scrollTop: number;
+  pageScrollTop: number;
   capabilityScroll: number;
   trigger?: string;
 }
@@ -29,9 +29,13 @@ type ProbeState = "checking" | ProbeIssue;
 const probeReadFailure = { label: "检测结果读取失败", reason: "检测已结束，未能读取最新结果。" };
 const capabilityTabs: ReadonlyArray<{ kind: EngineKind | "all"; shortLabel?: string }> = [
   { kind: "all" }, { kind: "vad", shortLabel: "VAD" }, { kind: "asr", shortLabel: "ASR" },
-  { kind: "llm", shortLabel: "LLM" }, { kind: "tts", shortLabel: "TTS" }, { kind: "embedding" }, { kind: "denoise" },
+  { kind: "llm", shortLabel: "LLM" }, { kind: "tts", shortLabel: "TTS" }, { kind: "embedding" }, { kind: "diarization" }, { kind: "denoise" },
 ];
 const compactKinds: Partial<Record<EngineKind, string>> = { asr: "ASR", vad: "VAD", llm: "Responses", tts: "TTS", embedding: "音频向量" };
+
+function pageScroller() {
+  return document.scrollingElement ?? document.documentElement;
+}
 
 export function EngineConsolePage({ api, refreshVersion }: Props) {
   const { engineId } = useParams();
@@ -72,7 +76,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const actionsMenu = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const capabilityBar = useRef<HTMLDivElement>(null);
-  const tableScroll = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLTableElement>(null);
   const restoreList = useRef<EngineListSnapshot | undefined>(undefined);
   useEffect(() => {
     if (!actionsOpen) return;
@@ -83,13 +87,16 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     return () => document.removeEventListener("pointerdown", dismissOnOutsidePointer);
   }, [actionsOpen]);
   useLayoutEffect(() => {
-    if (engineId) { restoreList.current = listSnapshot; return; }
+    if (engineId) restoreList.current = listSnapshot;
+    pageScroller().scrollTop = 0;
+  }, [engineId, listSnapshot]);
+  useLayoutEffect(() => {
     const snapshot = restoreList.current;
-    if (!snapshot || !catalog.data) return;
+    if (engineId || !snapshot || !catalog.data) return;
     restoreList.current = undefined;
-    if (tableScroll.current) tableScroll.current.scrollTop = snapshot.scrollTop;
+    pageScroller().scrollTop = snapshot.pageScrollTop;
     if (capabilityBar.current) capabilityBar.current.scrollLeft = snapshot.capabilityScroll;
-    const target = Array.from(tableScroll.current?.querySelectorAll("a") ?? []).find(link => link.getAttribute("href") === snapshot.trigger);
+    const target = Array.from(table.current?.querySelectorAll("a") ?? []).find(link => link.getAttribute("href") === snapshot.trigger);
     (target ?? headingRef.current)?.focus({ preventScroll: true });
   }, [catalog.data, engineId, listSnapshot]);
   const upsert = useCallback((item: EngineAsset) => {
@@ -99,7 +106,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   }, [client]);
   const openDetails = (href: string, trigger?: string) => {
     const snapshot: EngineListSnapshot = {
-      query, kind, health, sort, page, scrollTop: tableScroll.current?.scrollTop ?? 0,
+      query, kind, health, sort, page, pageScrollTop: pageScroller().scrollTop,
       capabilityScroll: capabilityBar.current?.scrollLeft ?? 0, trigger,
     };
     void navigate(href, { state: { engineList: snapshot } });
@@ -293,8 +300,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const initialTab = new URLSearchParams(search).get("tab") === "references" ? "references" : "diagnosis";
   const activeProbe = engineId ? probes[engineId] : undefined;
   return <main className={`workspace-page ec-console${engineId ? " ec-detail" : " ec-list"}`}>
-    {!engineId && <><header className="page-heading"><div><h1 ref={headingRef} tabIndex={-1}>推理引擎</h1></div><div className="ec-page-actions">
-      <button className="primary-button" disabled={batch || catalog.isFetching} onClick={() => { editorOrigin.current = document.activeElement as HTMLElement; setEditing("new"); }}>注册引擎</button>
+    {!engineId && <><header className="page-heading"><h1 ref={headingRef} tabIndex={-1}>推理引擎</h1><div className="ec-page-actions">
       <div className="ec-actions-menu" ref={actionsMenu}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false); }}
         onKeyDown={event => { if (actionsOpen && event.key === "Escape") { event.preventDefault(); closeActions(); } }}>
@@ -308,6 +314,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
           <button type="button" disabled={catalog.isFetching || batch || pending.size > 0 || !items.some(item => item.enabled)} onClick={() => runAction(() => { void probeAll(); })}>{batch ? "全部复检中…" : "复检全部已启用引擎"}</button>
         </div>}
       </div>
+      <button className="primary-button" disabled={batch || catalog.isFetching} onClick={() => { editorOrigin.current = document.activeElement as HTMLElement; setEditing("new"); }}>注册引擎</button>
     </div></header>
     {catalog.isError && <div className="alert alert-error" role="alert">{errorMessage(catalog.error, "引擎列表读取失败。")}{catalog.data && <p>当前显示上次读取的目录，统计暂不可用。</p>}<button className="secondary-button" disabled={catalog.isFetching || batch || pending.size > 0} onClick={() => void catalog.refetch()}>重新加载</button></div>}
     {deleteError && <div className="alert alert-error" role="alert"><span>{deleteError}</span><button className="text-button" onClick={() => setDeleteError(null)}>关闭</button></div>}
@@ -338,7 +345,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
       {catalog.data && <p className="ec-result-count" aria-live="polite">{countsReady ? `${filtered.length} 个引擎${pages > 1 ? ` · 第 ${currentPage} / ${pages} 页` : ""}` : "上次读取的引擎目录"}{catalog.isFetching && " · 正在刷新"}</p>}
     </section>
     {catalog.isPending ? <div className="empty-state" role="status">正在加载引擎…</div> : !catalog.data ? <div className="empty-state">引擎列表暂时无法读取，请重新加载。</div> : items.length === 0 ? <div className="empty-state"><strong>尚未注册引擎</strong><p>先注册连接地址，再复检实际连通性。</p></div> : filtered.length === 0 ? <div className="empty-state"><strong>没有符合条件的引擎</strong><button className="secondary-button" onClick={clear}>清空筛选</button></div> : <>
-      <div className="ec-table-scroll" ref={tableScroll}><table className="ec-table" aria-label="引擎列表">
+      <table className="ec-table" aria-label="引擎列表" ref={table}>
         <colgroup><col /><col /><col /><col /><col /><col /></colgroup>
         <thead><tr><th scope="col">服务实例</th><th scope="col">处理能力</th><th scope="col" className="ec-address">连接 / 接口</th><th scope="col">最近检查结果</th><th scope="col">引用</th><th scope="col">操作</th></tr></thead><tbody>{visible.map(item => {
           const activity = probes[item.id];
@@ -364,7 +371,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
               <RowDeleteMenu name={item.name} disabled={batch || pending.has(item.id)} listHeading={headingRef} onDelete={() => remove(item)} onError={setDeleteError} />
             </div></td>
           </tr>;
-        })}</tbody></table></div><footer className="ec-table-footer"><span>{filtered.length} 个服务实例</span><span>检查范围：已启用引擎</span></footer>
+        })}</tbody></table><footer className="ec-table-footer"><span>{filtered.length} 个服务实例</span><span>检查范围：已启用引擎</span></footer>
       {pages > 1 && <nav className="ec-pagination" aria-label="引擎分页"><button className="secondary-button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一页</button><span>第 {currentPage} / {pages} 页</span><button className="secondary-button" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>下一页</button></nav>}
     </>}
     </>}

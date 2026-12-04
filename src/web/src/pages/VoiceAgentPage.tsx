@@ -48,15 +48,17 @@ export function VoiceAgentPage({ api, refreshVersion }: Props) {
   ], [engines, workflows]);
   const routes: { target_type: string; target_id: string; model: string }[] = [];
   return <main className="workspace-page object-list-page">
-    <header className="page-heading"><div><h1 ref={heading} tabIndex={-1}>语音智能体</h1><p>在固定拓扑画布中组合语音工作流、Responses、TTS 与可选 Agent Backend。</p></div><button className="primary-button" onClick={() => navigate("/voice-agents/new")}>新建语音智能体</button></header>
-    {error && <div className="alert alert-error"><span>{error}</span><button className="text-button" onClick={() => setError(null)}>关闭</button></div>}
+    <header className="page-heading">
+      <h1 ref={heading} tabIndex={-1}>语音智能体</h1>
+      <button className="primary-button" onClick={() => navigate("/voice-agents/new")}>新建语音智能体</button>
+    </header>
+    {error && <div className="alert alert-error" role="alert"><span>{error}</span><button className="text-button" disabled={loading} onClick={() => void load()}>重试</button></div>}
     {deleteError && <div className="alert alert-error" role="alert"><span>{deleteError}</span><button className="text-button" onClick={() => setDeleteError(null)}>关闭</button></div>}
     {deleteNotice && <p className="object-operation-message" role="status">{deleteNotice}</p>}
     {loading && agents.length === 0 ? <div className="empty-state">正在加载…</div> : agents.length === 0 ? <section className="panel agent-onboarding"><div><p className="eyebrow">GET STARTED</p><h2>创建第一个语音智能体</h2><p>可以先创建空白草稿，再在构建画布中逐项补齐资源；发布前会执行完整校验。</p><button className="primary-button" onClick={() => navigate("/voice-agents/new")}>创建空白草稿</button></div><div className="prerequisite-list">{prerequisites.map((item) => <button key={item.label} onClick={() => navigate(item.action)}><span className={`check-mark ${item.ready ? "ready" : "missing"}`}>{item.ready ? "✓" : "→"}</span><div><strong>{item.label}</strong><small>{item.ready ? "已满足" : "发布前需要配置"}</small></div></button>)}</div></section> : <section className="panel object-list-panel">
-      <div className="panel-heading"><div><h2>智能体列表</h2><p>{agents.length} 个独立配置</p></div><button className="secondary-button" onClick={() => void load()}>刷新</button></div>
       <div className="workflow-table" aria-busy={loading}>
         <div className="workflow-row voice-agent-row table-header"><span>语音智能体</span><span>草稿</span><span>活动版本</span><span>Realtime 接入</span><span /></div>
-        <div className="object-records" tabIndex={0} role="region" aria-label="智能体记录">{agents.map(agent => {
+        <div className="object-records" role="region" aria-label="智能体记录">{agents.map(agent => {
           const models = routes.filter(route => route.target_type === "voice_agent" && route.target_id === agent.id);
           return <div className="workflow-row voice-agent-row" key={agent.id}>
             <Link className="object-record-link" to={`/voice-agents/${encodeURIComponent(agent.id)}/build`}>

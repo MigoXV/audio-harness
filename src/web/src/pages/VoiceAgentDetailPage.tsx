@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, errorMessage } from "../api/client";
@@ -65,6 +65,10 @@ export function VoiceAgentDetailPage({ api, refreshVersion }: Props) {
     } catch (reason) { setError(errorMessage(reason, "语音智能体读取失败。")); }
   }, [api, profileId]);
   useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load, refreshVersion]);
+  useLayoutEffect(() => {
+    const page = window.document.scrollingElement ?? window.document.documentElement;
+    page.scrollTop = 0;
+  }, [profileId, tab]);
   useEffect(() => {
     if (tab === "overview" || tab === "configure") navigate(`/voice-agents/${encodeURIComponent(profileId)}/build`, { replace: true });
     if (tab === "publish") navigate(`/voice-agents/${encodeURIComponent(profileId)}/access`, { replace: true });
@@ -165,7 +169,7 @@ export function VoiceAgentDetailPage({ api, refreshVersion }: Props) {
   </div>;
   const publishReview = <section className="panel publish-review"><div className="panel-heading"><div><p className="eyebrow">ACTIVE VERSION</p><h2>发布当前草稿</h2><p>先明确保存草稿，再准备 Responses、TTS 与可选 Agent Backend 并发布不可变快照。</p></div><span className={`status-chip ${summary.active_revision ? "status-published_healthy" : "status-unpublished"}`}>{summary.active_revision ? `当前活动 v${summary.active_revision}` : "尚无活动版本"}</span></div><div className="draft-version-line">草稿修订 r{draft.revision}{dirty ? " · 包含未保存修改" : ""}</div>{validation?.diagnostics.length ? <div className="diagnostic-list">{validation.diagnostics.map((item) => <div key={item.code}><strong>{item.message}</strong><small>{item.code}</small></div>)}</div> : <div className="success-block">静态配置完整，可以准备资源并发布。</div>}{validation?.agent_backend_context_preview && <section className="agent-backend-context-preview"><h3>将冻结的 Agent Backend 系统上下文</h3><p>发布后，此安全摘要会随活动版本固定；运行时只补充会话状态。</p><pre>{validation.agent_backend_context_preview}</pre></section>}{validation?.speaker_context_preview && <section className="speaker-context-preview"><h3>将冻结的声纹提示词</h3><p>只在说话人匹配成功的当前回合补充可信身份；此提示词随发布版本固定。</p><pre>{validation.speaker_context_preview}</pre></section>}<div className="panel-actions"><button className="primary-button large-button" disabled={busy || dirty} onClick={() => void publish()}>{busy ? "正在发布…" : "编译并发布"}</button>{dirty && <span className="blocking-reason">请先保存草稿</span>}</div></section>;
 
-  return <main className={`workspace-page workflow-detail-page workflow-sidebar-page agent-workspace${desktopBuild ? " desktop-build-page" : ""}${flatTest ? " vallum-test-page" : ""}`}>
+  return <main className={`workspace-page workflow-detail-page workflow-sidebar-page agent-workspace${tab !== "build" ? " agent-section-page" : ""}${desktopBuild ? " desktop-build-page" : ""}${flatTest ? " vallum-test-page" : ""}`}>
     <UnsavedChangesGuard when={dirty} saving={busy} onSave={saveOnly} onDiscard={discardChanges} />
     {tab === "build" && <BuildDiscardDialog open={discardOpen} onOpenChange={setDiscardOpen} reloadLatest={saveConflict} onConfirm={confirmDiscard} trigger={discardTrigger} status={draftStatus} />}
     {(desktopBuild || flatTest) && <BuildObjectHeader name={summary.name} slug={summary.slug} backHref="/voice-agents" backLabel="智能体列表" navigation={agentNavigation}
@@ -199,12 +203,12 @@ export function VoiceAgentDetailPage({ api, refreshVersion }: Props) {
           {sidebarOpen && <button className="icon-button" aria-label="收起语音智能体侧栏" onClick={() => setSidebarOpen(false)}>‹</button>}
           {agentNavigation}
         </header>}
-        <section className={`workflow-detail-content ${tab === "history" ? "object-history-content" : ""}`}>
+        <section className="workflow-detail-content">
           {tab === "access" && <div className="workflow-access-content">{publishReview}<DeploymentPanel targetType="voice_agent" slug={summary.slug} activeRevision={summary.active_revision} /></div>}
           {tab === "test" && <div className="workflow-test-content">
             {summary.active_revision === null ? <section className="panel test-prerequisite"><p className="eyebrow">REALTIME TEST</p><h2>发布后开始测试</h2><p>请先在接入页保存并发布活动版本，发布后即可使用资源 Slug 开始测试。</p><button className="secondary-button" onClick={() => navigate(`/voice-agents/${encodeURIComponent(profileId)}/access`)}>前往接入配置</button></section> : <RealtimeTestPanel api={api} model={summary.slug} workflowKind="voice_agent" canTest desktopLayout={flatTest} />}
           </div>}
-          {tab === "history" && <section className="panel object-history-panel"><div className="panel-heading"><div><h2>不可变发布历史</h2><p>恢复只创建新草稿，不改变活动会话。</p></div></div><div className="object-records" tabIndex={0} role="region" aria-label="发布记录">{history.length === 0 ? <div className="empty-state">尚无发布记录</div> : <div className="revision-list">{history.map((item) => <div className="revision-row" key={item.revision}><div><strong>v{item.revision}</strong><small>语音工作流 v{item.audio_workflow_revision}</small></div><span>Responses / TTS{item.agent_backend_revision ? ` / Backend r${item.agent_backend_revision}` : ""} 已钉住</span><button className="secondary-button" onClick={() => void restore(item.revision)}>恢复为草稿</button></div>)}</div>}</div></section>}
+          {tab === "history" && <section className="panel object-history-panel"><div className="panel-heading"><div><h2>不可变发布历史</h2><p>恢复只创建新草稿，不改变活动会话。</p></div></div><div className="object-records" role="region" aria-label="发布记录">{history.length === 0 ? <div className="empty-state">尚无发布记录</div> : <div className="revision-list">{history.map((item) => <div className="revision-row" key={item.revision}><div><strong>v{item.revision}</strong><small>语音工作流 v{item.audio_workflow_revision}</small></div><span>Responses / TTS{item.agent_backend_revision ? ` / Backend r${item.agent_backend_revision}` : ""} 已钉住</span><button className="secondary-button" onClick={() => void restore(item.revision)}>恢复为草稿</button></div>)}</div>}</div></section>}
         </section>
       </section>
     </div>}

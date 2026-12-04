@@ -67,7 +67,7 @@ export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis"
     {message && <p className="ec-operation-message" role="status">{message}</p>}
     <Tabs.Root className="ec-service-views" value={tab} onValueChange={next => { setTab(next); setQuery(""); }}>
       <Tabs.List className="ec-detail-tabs" aria-label="引擎详情内容"><Tabs.Trigger value="diagnosis">概览</Tabs.Trigger>{item.api === "responses" && <Tabs.Trigger value="models">模型资源</Tabs.Trigger>}{item.api === "qwen_tts_duplex" && <Tabs.Trigger value="voices">音色资源</Tabs.Trigger>}<Tabs.Trigger value="references">引用关系</Tabs.Trigger></Tabs.List>
-      <div className="ec-service-scroll">
+      <div className="ec-service-content">
         <Tabs.Content value="diagnosis" className="ec-service-overview">
           <div className="ec-service-information"><section><h2>最近检查结果</h2>
             <strong className="ec-availability" aria-live="polite">{latestStatus}</strong>

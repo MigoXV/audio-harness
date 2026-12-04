@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -153,6 +153,10 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
     }, 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [api, workbenchReady, refreshVersion]);
+  useLayoutEffect(() => {
+    const page = window.document.scrollingElement ?? window.document.documentElement;
+    page.scrollTop = 0;
+  }, [tab]);
   useEffect(() => {
     if (!workbenchReady || tab !== "access" || hash !== publishDraftHash) return;
     const heading = publishHeadingRef.current;

@@ -4,7 +4,7 @@ import { vars } from "../styles/theme.css";
 const overview = ".workflow-overview-page";
 
 globalStyle(".workflow-overview-body", {
-  flex: 1, minHeight: 0, overflowY: "auto", padding: "24px 32px 48px",
+  flex: 1, minHeight: 0, padding: "24px 32px 48px",
   "@media": { "screen and (max-width: 720px)": { paddingInline: 16 } },
 });
 globalStyle(".workflow-overview-content", { maxWidth: 1120, marginInline: "auto" });
