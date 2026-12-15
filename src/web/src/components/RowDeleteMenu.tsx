@@ -1,21 +1,20 @@
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { useRef, useState, type RefObject } from "react";
+import { ContextMenu, Dropdown, IconButton, type MenuAction } from "@eacsu/mina-ui";
+import { useRef, useState, type ReactElement, type RefObject } from "react";
 import { errorMessage } from "../api/client";
-import "./rowDeleteMenu.css";
 
 interface Props {
   name: string;
   disabled?: boolean;
+  renderContextTrigger?: (dropdown: ReactElement) => ReactElement;
   listHeading: RefObject<HTMLHeadingElement | null>;
   onDelete: () => Promise<void>;
   onError: (message: string) => void;
 }
 
-export function RowDeleteMenu({ name, disabled, listHeading, onDelete, onError }: Props) {
+export function RowDeleteMenu({ name, disabled, renderContextTrigger, listHeading, onDelete, onError }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const [deleting, setDeleting] = useState(false);
-  const [open, setOpen] = useState(false);
   const busy = disabled || deleting;
 
   const remove = async () => {
@@ -38,15 +37,33 @@ export function RowDeleteMenu({ name, disabled, listHeading, onDelete, onError }
     }
   };
 
-  return <DropdownMenu.Root modal={false} open={open} onOpenChange={next => setOpen(next && !busy)}>
-    <DropdownMenu.Trigger ref={trigger} className="row-delete-menu-trigger" aria-label={`${name}的更多操作`}
-      aria-disabled={busy || undefined} aria-busy={deleting || undefined}>
-      <span aria-hidden="true">⋯</span>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content className="row-delete-menu" align="end" sideOffset={4} collisionPadding={8} hideWhenDetached>
-        <DropdownMenu.Item className="row-delete-menu-item" disabled={busy} onSelect={() => void remove()}>删除</DropdownMenu.Item>
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>;
+  const label = `${name}的操作`;
+  const items: MenuAction[] = [
+    { id: "delete", label: "删除", tone: "danger", disabled: busy, onSelect: () => void remove() },
+  ];
+
+  const dropdown = (
+    <Dropdown
+      label={label}
+      surface="solid"
+      trigger={
+        <IconButton
+          ref={trigger}
+          label={`${name}的更多操作`}
+          disabled={busy}
+          onKeyDownCapture={(event) => {
+            if (busy) event.stopPropagation();
+          }}
+          aria-disabled={busy || undefined}
+          aria-busy={deleting || undefined}
+        >
+          <span aria-hidden="true">⋯</span>
+        </IconButton>
+      }
+      items={items}
+    />
+  );
+  return renderContextTrigger ? (
+    <ContextMenu label={label} surface="solid" trigger={renderContextTrigger(dropdown)} items={items} />
+  ) : dropdown;
 }

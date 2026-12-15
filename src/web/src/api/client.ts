@@ -6,6 +6,7 @@ import type {
   AgentBackendValidation,
   AudioNodeType,
   AudioWorkflow,
+  AudioWorkflowListItem,
   AudioWorkflowDraft,
   AudioWorkflowRevision,
   AudioWorkflowValidation,
@@ -18,6 +19,7 @@ import type {
   RuntimeOverview,
   RuntimeStatus,
   VoiceAgent,
+  VoiceAgentListItem,
   VoiceAgentDraft,
   VoiceAgentRevision,
   WorkflowSettings,
@@ -109,7 +111,9 @@ export const apiClient: AudioHarnessApi = {
   listEnginePresetVoices(id, signal) { return request(`/api/v1/engines/${encodeURIComponent(id)}/voices`, { signal }); },
 
   listAudioNodeTypes(signal) { return request<AudioNodeType[]>("/api/v1/audio-node-types", { signal }); },
-  listAudioWorkflows(signal) { return request<AudioWorkflow[]>("/api/v1/audio-workflows", { signal }); },
+  listAudioWorkflows(signal, options) {
+    return request<AudioWorkflowListItem[]>(`/api/v1/audio-workflows${options?.includeSummary ? "?include_summary=true" : ""}`, { signal });
+  },
   createAudioWorkflow(payload) { return request<AudioWorkflow>("/api/v1/audio-workflows", { method: "POST", body: JSON.stringify(payload) }); },
   patchAudioWorkflow(id, payload) { return request<AudioWorkflow>(workflowPath(id), { method: "PATCH", body: JSON.stringify(payload) }); },
   async deleteAudioWorkflow(id) { await request(workflowPath(id), { method: "DELETE" }); },
@@ -121,7 +125,9 @@ export const apiClient: AudioHarnessApi = {
   listAudioWorkflowRevisions(id, signal) { return request<AudioWorkflowRevision[]>(workflowPath(id, "/revisions"), { signal }); },
   restoreAudioWorkflowRevision(id, revision, expectedRevision) { return request<AudioWorkflowDraft>(workflowPath(id, `/revisions/${revision}/restore`), { method: "POST", body: JSON.stringify({ expected_revision: expectedRevision }) }); },
 
-  listVoiceAgents(signal) { return request<VoiceAgent[]>("/api/v1/voice-agents", { signal }); },
+  listVoiceAgents(signal, options) {
+    return request<VoiceAgentListItem[]>(`/api/v1/voice-agents${options?.includeSummary ? "?include_summary=true" : ""}`, { signal });
+  },
   createVoiceAgent(payload) { return request<VoiceAgent>("/api/v1/voice-agents", { method: "POST", body: JSON.stringify(payload) }); },
   async deleteVoiceAgent(id) { await request(`/api/v1/voice-agents/${encodeURIComponent(id)}`, { method: "DELETE" }); },
   getVoiceAgentDraft(id, signal) { return request<VoiceAgentDraft>(`/api/v1/voice-agents/${encodeURIComponent(id)}/draft`, { signal }); },

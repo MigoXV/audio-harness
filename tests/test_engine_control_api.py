@@ -1212,3 +1212,92 @@ def test_grpc_server_columns_are_removed_without_losing_settings(
         }
     assert "grpc_audio_workflow_id" in workflow_columns
     assert "grpc_max_sessions" in capacity_columns
+
+
+@pytest.mark.asyncio
+async def test_workflow_list_previews_active_graph_or_unpublished_draft(
+    control_plane: ControlPlane,
+) -> None:
+    client = control_plane.client
+    path = "/api/v1/audio-workflows"
+    published = await bind_and_publish_audio_workflow(client)
+    draft = (await client.get(f"{path}/default-audio/draft")).json()
+    empty = {"nodes": [], "edges": [], "outputs": []}
+    saved = await client.put(
+        f"{path}/default-audio/draft",
+        json={"expected_revision": draft["revision"], "document": empty},
+    )
+    assert saved.status_code == 200
+    created = await client.post(
+        path, json={"slug": "empty", "name": "草稿", "document": empty}
+    )
+    assert created.status_code == 201
+    basic = (await client.get(path)).json()
+    assert all("summary" not in row for row in basic)
+    cards = (await client.get(path, params={"include_summary": True})).json()
+    assert [{k: v for k, v in row.items() if k != "summary"} for row in cards] == basic
+    graphs = {row["slug"]: row["summary"] for row in cards}
+    assert graphs["empty"] == {"nodes": [], "edges": []}
+    active = graphs["default-audio"]
+    assert active["nodes"] == [
+        {"id": node["id"], "kind": node["kind"]}
+        for node in published["document"]["nodes"]
+    ]
+    assert any(edge["source"] == "$input" for edge in active["edges"])
+    assert any(edge["target"] == "$output" for edge in active["edges"])
+    assert "engine_id" not in str(active)
+
+
+@pytest.mark.asyncio
+async def test_voice_agent_list_only_returns_display_bindings_from_current_draft(
+    control_plane: ControlPlane,
+) -> None:
+    client = control_plane.client
+    path = "/api/v1/voice-agents"
+    await bind_and_publish_audio_workflow(client)
+    workflow = (await client.get("/api/v1/audio-workflows/default-audio")).json()
+    responses = await client.post(
+        "/api/v1/engines",
+        json=engine_payload("responses", kind="llm", api="responses", protocol="https"),
+    )
+    tts = await client.post(
+        "/api/v1/engines",
+        json=engine_payload("speech", kind="tts", api="qwen_tts_duplex"),
+    )
+    definition = {
+        "audio_workflow_id": workflow["id"],
+        "responses_engine_id": responses.json()["id"],
+        "responses": {"model": "original", "instructions": "private"},
+        "tts_engine_id": tts.json()["id"],
+        "tts": {"default_voice": "voice-a", "allowed_voices": ["voice-a"]},
+    }
+    agent = await client.post(
+        path, json={"slug": "assistant", "name": "Assistant", "definition": definition}
+    )
+    resource = f'{path}/{agent.json()["id"]}'
+    published = await client.post(f"{resource}/publish", json={"expected_revision": 1})
+    assert published.status_code == 200
+    definition["responses"]["model"] = "edited"
+    saved = await client.put(
+        f"{resource}/draft", json={"expected_revision": 1, "definition": definition}
+    )
+    assert saved.status_code == 200
+    created = await client.post(
+        path, json={"slug": "empty", "name": "草稿", "definition": {"audio_workflow_id": ""}}
+    )
+    assert created.status_code == 201
+    basic = (await client.get(path)).json()
+    assert all("summary" not in row for row in basic)
+    cards = (await client.get(path, params={"include_summary": True})).json()
+    assert [{k: v for k, v in row.items() if k != "summary"} for row in cards] == basic
+    bindings = {row["slug"]: row["summary"] for row in cards}
+    assert bindings["assistant"] == {
+        "workflow_name": workflow["name"],
+        "responses_model": "edited",
+        "tts_engine_name": "speech",
+    }
+    assert bindings["empty"] == {
+        "workflow_name": None,
+        "responses_model": None,
+        "tts_engine_name": None,
+    }

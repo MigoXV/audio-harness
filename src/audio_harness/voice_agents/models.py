@@ -105,3 +105,9 @@ class VoiceAgentDefinition(StrictModel):
             if not self.tts.allowed_voices or not self.tts.default_voice:
                 raise ValueError("TTS 引擎已绑定时必须配置允许音色和默认音色")
         return self
+
+
+class VoiceAgentBindings(StrictModel):
+    workflow_name: str | None
+    responses_model: str | None
+    tts_engine_name: str | None

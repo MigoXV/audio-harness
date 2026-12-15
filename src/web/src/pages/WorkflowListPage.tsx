@@ -1,27 +1,30 @@
+import { Button, Dialog, Loading, TextField, Toast } from "@eacsu/mina-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+
+import { ChoiceField } from "../components/ChoiceField";
 
 import { errorMessage } from "../api/client";
-import type { AudioHarnessApi, AudioWorkflow } from "../api/types";
+import type { AudioHarnessApi, AudioWorkflowListItem } from "../api/types";
 import { applyAudioGraphTemplate, audioGraphTemplates } from "../components/audioGraphTemplates";
-import { RowDeleteMenu } from "../components/RowDeleteMenu";
+import { ResourceGallery } from "../components/ResourceGallery";
+import { WorkflowThumbnail } from "../components/WorkflowThumbnail";
 import { normalizeSlug } from "../features/forms/slug";
 import { workflowHref } from "../features/workflows/workflowLocation";
 import "../components/workflowWorkspace.css";
-import "./workflowList.css";
 
 interface Props { api: AudioHarnessApi; refreshVersion: number; }
 
 export function WorkflowListPage({ api, refreshVersion }: Props) {
   const navigate = useNavigate();
-  const [items, setItems] = useState<AudioWorkflow[]>([]);
+  const [items, setItems] = useState<AudioWorkflowListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
   const deletedIds = useRef(new Set<string>());
   const heading = useRef<HTMLHeadingElement>(null);
+  const [createTrigger, setCreateTrigger] = useState<HTMLButtonElement | null>(null);
   const [creating, setCreating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const workflows = await api.listAudioWorkflows();
+      const workflows = await api.listAudioWorkflows(undefined, { includeSummary: true });
       setItems(workflows.filter(item => !deletedIds.current.has(item.id)));
       setError(null);
     }
@@ -44,7 +47,7 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
     return () => window.clearTimeout(timer);
   }, [load, refreshVersion]);
 
-  const remove = async (item: AudioWorkflow) => {
+  const remove = async (item: AudioWorkflowListItem) => {
     setDeleteError(null);
     setDeleteNotice(null);
     await api.deleteAudioWorkflow(item.id);
@@ -85,65 +88,114 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
     }
   };
 
-  return <main className="workspace-page object-list-page workflow-list-page">
-    <Dialog.Root open={creating} onOpenChange={changeCreateOpen}>
+  return (
+    <main className="workspace-page object-list-page workflow-list-page">
       <header className="page-heading">
-        <h1 ref={heading} tabIndex={-1}>语音推理工作流</h1>
-        <Dialog.Trigger className="primary-button">新建语音工作流</Dialog.Trigger>
+        <h1 ref={heading} tabIndex={-1}>
+          语音推理工作流
+        </h1>
+        <Button ref={setCreateTrigger} variant="primary" onClick={() => changeCreateOpen(true)}>
+          新建语音工作流
+        </Button>
       </header>
-      <Dialog.Portal>
-        <Dialog.Overlay className="drawer-backdrop" />
-        <Dialog.Content className="workflow-create-dialog">
-          <header>
-            <Dialog.Title>新建工作流</Dialog.Title>
-            <Dialog.Description>{template.id === "physical_asr" ? "默认流程 · 物理 VAD → ASR" : template.description}</Dialog.Description>
-          </header>
-          <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
-            <label className="workflow-create-field">
-              <span>名称</span>
-              <input value={name} readOnly={submitting} onChange={(event) => setName(event.target.value)} />
-            </label>
-            <div className="workflow-create-field">
-              <label htmlFor="workflow-create-slug">Slug <small>接入标识</small></label>
-              <input id="workflow-create-slug" aria-describedby="workflow-create-slug-hint" value={slug} readOnly={submitting} onChange={(event) => setSlugOverride(normalizeSlug(event.target.value))} />
-              <small id="workflow-create-slug-hint">{slug || (name.trim() && slugOverride === null ? "名称无法生成英文 Slug，请手动填写" : "小写字母、数字和连字符")}</small>
+      <Dialog
+        open={creating}
+        returnFocusTo={createTrigger}
+        onOpenChange={changeCreateOpen}
+        busy={submitting}
+        title="新建工作流"
+        description={template.id === "physical_asr" ? "默认流程 · 物理 VAD → ASR" : template.description}
+      >
+        <form
+          className="form-grid"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <TextField label="名称" autoFocus value={name} readOnly={submitting} onChange={(event) => setName(event.target.value)} />
+          <TextField
+            label="Slug"
+            value={slug}
+            readOnly={submitting}
+            onChange={(event) => setSlugOverride(normalizeSlug(event.target.value))}
+            description={
+              slug || (name.trim() && slugOverride === null ? "名称无法生成英文 Slug，请手动填写" : "接入标识 · 小写字母、数字和连字符")
+            }
+          />
+          <ChoiceField
+            label="模板"
+            disabled={submitting}
+            value={template.id}
+            options={audioGraphTemplates.map(({ id, name }) => ({
+              value: id,
+              label: name + (id === "physical_asr" ? "（默认）" : ""),
+            }))}
+            onValueChange={(next) => {
+              const selected = audioGraphTemplates.find(({ id }) => id === next);
+              if (selected) setTemplate(selected);
+            }}
+          />
+          {createError && (
+            <div className="alert alert-error" role="alert">
+              {createError}
             </div>
-            <label className="workflow-create-field">
-              <span>模板</span>
-              <select value={template.id} disabled={submitting} onChange={(event) => {
-                const selected = audioGraphTemplates.find(({ id }) => id === event.target.value);
-                if (selected) setTemplate(selected);
-              }}>
-                {audioGraphTemplates.map(({ id, name }) => <option key={id} value={id}>{name}{id === "physical_asr" && "（默认）"}</option>)}
-              </select>
-            </label>
-            {createError && <div className="alert alert-error" role="alert">{createError}</div>}
-            <footer>
-              <Dialog.Close className="text-button" disabled={submitting}>取消</Dialog.Close>
-              <button type="submit" className="primary-button" disabled={!canCreate || submitting}>创建并编辑</button>
-            </footer>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-    {error && <div className="alert alert-error" role="alert"><span>{error}</span><button className="text-button" disabled={loading} onClick={() => void load()}>重试</button></div>}
-    {deleteError && <div className="alert alert-error" role="alert"><span>{deleteError}</span><button className="text-button" onClick={() => setDeleteError(null)}>关闭</button></div>}
-    {deleteNotice && <p className="object-operation-message" role="status">{deleteNotice}</p>}
-    <section className="panel object-list-panel">
-      {loading && items.length === 0 ? <div className="empty-state">正在加载…</div> : <div className="workflow-table" aria-busy={loading}>
-        <div className="workflow-row table-header"><span>工作流</span><span>Slug</span><span>草稿</span><span>活动版本</span><span>接入</span><span /></div>
-        <div className="object-records" role="region" aria-label="工作流记录">{items.map(item => <div className="workflow-row" key={item.id}>
-          <Link className="object-record-link" to={workflowHref(item.id)}>
-            <span><strong>{item.name}</strong><small>{item.description ?? "类型化语音 DAG"}</small></span>
-            <span><code>{item.slug}</code></span>
-            <span>r{item.draft_revision}</span>
-            <span><span className={`status-chip ${item.active_revision ? "status-published_healthy" : "status-unpublished"}`}>{item.active_revision ? `v${item.active_revision}` : "未发布"}</span></span>
-            <span className="exposure-badges">{item.active_revision ? <code>{item.slug}</code> : <small className="muted">待发布</small>}</span>
-          </Link>
-          <RowDeleteMenu name={item.name} listHeading={heading} onDelete={() => remove(item)} onError={setDeleteError} />
-        </div>)}
+          )}
+          <footer className="panel-actions">
+            <Button variant="ghost" disabled={submitting} onClick={() => changeCreateOpen(false)}>
+              取消
+            </Button>
+            <Button variant="primary" type="submit" disabled={!canCreate || submitting}>
+              创建并编辑
+            </Button>
+          </footer>
+        </form>
+      </Dialog>
+      {error && (
+        <div className="alert alert-error" role="alert">
+          <span>{error}</span>
+          <Button variant="ghost" disabled={loading} onClick={() => void load()}>
+            重试
+          </Button>
         </div>
-      </div>}
-    </section>
-  </main>;
+      )}
+      {deleteError && (
+        <div className="alert alert-error" role="alert">
+          <span>{deleteError}</span>
+          <Button variant="ghost" onClick={() => setDeleteError(null)}>
+            关闭
+          </Button>
+        </div>
+      )}
+      {deleteNotice && (
+        <Toast
+          open
+          tone="success"
+          title={deleteNotice}
+          onOpenChange={(open) => {
+            if (!open) setDeleteNotice(null);
+          }}
+        />
+      )}
+      {items.length ? (
+        <ResourceGallery
+          label="语音工作流"
+          items={items}
+          loading={loading}
+          heading={heading}
+          href={item => workflowHref(item.id)}
+          preview={item => <WorkflowThumbnail summary={item.summary} />}
+          versions={item => item.active_revision === null
+            ? `草稿 r${item.draft_revision}`
+            : `活动版本 v${item.active_revision} · 草稿 r${item.draft_revision}`}
+          onDelete={remove}
+          onError={setDeleteError}
+        />
+      ) : loading ? (
+        <Loading label="正在加载…" />
+      ) : !error && (
+        <div className="empty-state">暂无语音工作流</div>
+      )}
+    </main>
+  );
 }

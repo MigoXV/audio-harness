@@ -1,3 +1,5 @@
+import { WorkspaceTheme } from "../components/WorkspaceTheme";
+import { choose, openChoices } from "../test/select";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -46,7 +48,7 @@ function fixture(initial: EngineAsset[] = [asset]) {
 function setup(api: AudioHarnessApi, initialPath = "/engines") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const router = createMemoryRouter([{ path: "/engines/:engineId?", element: <EngineConsolePage api={api} refreshVersion={0} /> }, { path: "/else", element: <h1>其他页面</h1> }], { initialEntries: [initialPath] });
-  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  render(<WorkspaceTheme><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></WorkspaceTheme>);
   return { router, client };
 }
 async function edit(name = asset.name) { fireEvent.click(await screen.findByRole("button", { name: `编辑 ${name}` })); return screen.getByRole("dialog", { name: `编辑 ${name}` }); }
@@ -59,8 +61,8 @@ async function details(name = asset.name) {
 function fill(dialog: HTMLElement, label: RegExp, value: string) { fireEvent.change(within(dialog).getByLabelText(label), { target: { value } }); }
 function listAction(name: string) {
   const trigger = screen.getByRole("button", { name: "更多操作" });
-  if (trigger.getAttribute("aria-expanded") === "false") fireEvent.click(trigger);
-  return within(screen.getByRole("group", { name: "引擎列表操作" })).getByRole("button", { name });
+  if (trigger.getAttribute("aria-expanded") === "false") fireEvent.keyDown(trigger, { key: "Enter" });
+  return within(screen.getByRole("menu", { name: "更多操作" })).getByRole("menuitem", { name });
 }
 
 describe("engine management and diagnostics", () => {
@@ -74,9 +76,10 @@ describe("engine management and diagnostics", () => {
     const status = screen.getByRole("combobox", { name: "引擎状态" });
     expect(all).toHaveTextContent("全部19");
     expect(asr).toHaveTextContent(/18$/);
-    expect(within(status).getAllByRole("option").map(option => option.textContent)).toEqual(["全部状态", "检测通过", "异常", "未探测", "已停用"]);
+    expect(openChoices(status).getAllByRole("option").map(option => option.textContent)).toEqual(["全部状态", "检测通过", "异常", "未探测", "已停用"]);
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
     fireEvent.click(asr);
-    fireEvent.change(status, { target: { value: "unhealthy" } });
+    choose(status, "异常");
     expect(screen.getByText("3 个引擎")).toBeVisible();
     expect(asr).toHaveTextContent(/18$/);
     fireEvent.change(screen.getByLabelText("搜索引擎"), { target: { value: "engine-12" } });
@@ -89,14 +92,14 @@ describe("engine management and diagnostics", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "清空筛选" })[0]);
     expect(screen.getByText("19 个引擎")).toBeVisible();
     expect(all).toHaveAttribute("aria-pressed", "true");
-    expect(status).toHaveValue("all");
+    expect(status).toHaveTextContent("全部状态");
     expect(screen.getByRole("button", { name: "复检 引擎 18" })).toBeDisabled();
 
     fireEvent.click(asr);
     fireEvent.change(screen.getByLabelText("搜索引擎"), { target: { value: "engine-12" } });
     fireEvent.click(screen.getByRole("button", { name: "4 个异常引擎" }));
     expect(all).toHaveAttribute("aria-pressed", "true");
-    expect(status).toHaveValue("unhealthy");
+    expect(status).toHaveTextContent("异常");
     expect(screen.getByLabelText("搜索引擎")).toHaveValue("");
     expect(screen.getByText("4 个引擎")).toBeVisible();
   });
@@ -131,7 +134,7 @@ describe("engine management and diagnostics", () => {
     await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" }));
     const dialog = screen.getByRole("dialog", { name: "接入推理服务" });
-    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: kind } });
+    choose(within(dialog).getByLabelText("处理能力"), kindMeta[kind as EngineKind].label);
     fill(dialog, /^显示名称/, "Primary Engine");
     fill(dialog, /^服务地址/, kind === "llm" ? "https://example.com/v1" : "localhost:50051");
     if (kind === "llm") {
@@ -172,18 +175,18 @@ describe("engine management and diagnostics", () => {
     const { api, typed } = fixture(); api.updateEngine.mockRejectedValue(new ApiError(422, "request_validation_failed", "请求参数不合法", [{ loc: ["body", "name"], msg: "名称有误" }]));
     setup(typed); const dialog = await edit(); fill(dialog, /^名称/, "保留输入");
     fireEvent.click(within(dialog).getByRole("button", { name: "保存引擎" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("请求参数不合法");
+    expect(await within(dialog).findByText(/请求参数不合法/)).toHaveAttribute("role", "alert");
     expect(within(dialog).getByText("名称有误")).toBeVisible();
     expect(within(dialog).getByLabelText(/^名称/)).toHaveValue("保留输入");
   });
   it("protects dirty editor closes and route exits, with explicit discard", async () => {
     const { typed } = fixture(); const { router } = setup(typed); const dialog = await edit(); fill(dialog, /^名称/, "草稿");
     fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
-    expect(screen.getByRole("alertdialog", { name: "还有未保存的修改" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "还有未保存的修改" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
     expect(within(dialog).getByLabelText(/^名称/)).toHaveValue("草稿");
     void router.navigate("/else");
-    expect(await screen.findByRole("alertdialog", { name: "还有未保存的修改" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "还有未保存的修改" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "放弃并离开" }));
     expect(await screen.findByRole("heading", { name: "其他页面" })).toBeVisible();
   });
@@ -227,7 +230,7 @@ describe("engine management and diagnostics", () => {
     expect(within(otherRow).getByText("检测通过")).toBeVisible();
     expect(screen.getByRole("button", { name: `编辑 ${asset.name}` })).toBeDisabled();
     expect(screen.getByRole("button", { name: "编辑 其他引擎" })).toBeEnabled();
-    expect(listAction("复检全部已启用引擎")).toBeDisabled();
+    expect(listAction("复检全部已启用引擎")).toHaveAttribute("aria-disabled", "true");
     finish({ engine_id: asset.id, name: asset.name, revision: 1, outcome: "passed", message: null as string | null, latency_ms: 12 });
     await waitFor(() => expect(button).toBeEnabled());
   });
@@ -288,7 +291,7 @@ describe("engine management and diagnostics", () => {
     const row = (await screen.findByRole("link", { name: asset.name })).closest("tr")!;
     expect(within(row).getByText("已停用")).toBeVisible();
     expect(within(row).getByRole("button", { name: `复检 ${asset.name}` })).toBeDisabled();
-    fireEvent.change(screen.getByRole("combobox", { name: "引擎状态" }), { target: { value: "healthy" } });
+    choose(screen.getByRole("combobox", { name: "引擎状态" }), "检测通过");
     expect(screen.getByText("0 个引擎")).toBeVisible();
   });
   it("distinguishes failed references from no references and retries", async () => {
@@ -301,7 +304,7 @@ describe("engine management and diagnostics", () => {
   it("blocks disable when references exist", async () => {
     const { api, typed } = fixture(); api.getEngineUsage.mockResolvedValue({ engine_id: asset.id, references: ["主语音图 草稿"] }); setup(typed); const dialog = await details();
     fireEvent.click(within(dialog).getByRole("button", { name: "停用" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "当前不能停用引擎" });
+    const confirm = await screen.findByRole("dialog", { name: "当前不能停用引擎" });
     expect(within(confirm).getByText("主语音图 草稿")).toBeVisible();
     expect(within(confirm).queryByRole("button", { name: /^确认/ })).not.toBeInTheDocument();
     expect(api.updateEngine).not.toHaveBeenCalled();
@@ -326,7 +329,7 @@ describe("engine management and diagnostics", () => {
     const { api, typed } = fixture();
     const { router } = setup(typed);
     const trigger = await screen.findByRole("button", { name: `${asset.name}的更多操作` });
-    const search = screen.getByRole("textbox", { name: "搜索引擎" });
+    const search = screen.getByRole("searchbox", { name: "搜索引擎" });
     fireEvent.change(search, { target: { value: asset.slug } });
     fireEvent.keyDown(trigger, { key: "Enter" });
     fireEvent.keyDown(await screen.findByRole("menuitem", { name: "删除" }), { key: "Escape" });
@@ -362,13 +365,14 @@ describe("engine management and diagnostics", () => {
     expect(header.getAllByRole("button")).toEqual([trigger, header.getByRole("button", { name: "注册引擎" })]);
     const imported = listAction("导入 JSON");
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(header.getByRole("group")).toHaveTextContent("导入 JSON导出 JSON刷新列表复检全部已启用引擎");
+    expect(screen.getByRole("menu")).toHaveTextContent("导入 JSON导出 JSON刷新列表复检全部已启用引擎");
     imported.focus();
     fireEvent.keyDown(imported, { key: "Escape" });
-    expect(trigger).toHaveFocus();
-    expect(header.queryByRole("group")).not.toBeInTheDocument();
-    fireEvent.click(trigger);
-    fireEvent.pointerDown(screen.getByRole("textbox", { name: "搜索引擎" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fireEvent.pointerDown(screen.getByRole("searchbox", { name: "搜索引擎" }));
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
   it("requires an explicit selection to export raw API keys and resets it on reopen", async () => {
@@ -430,7 +434,7 @@ describe("engine management and diagnostics", () => {
     fireEvent.click(submit);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(api.importEngineCatalog).toHaveBeenLastCalledWith(JSON.stringify(transferDocument));
-    expect(screen.getByRole("status")).toHaveTextContent("已导入 1 个引擎。");
+    expect(await screen.findByText("已导入 1 个引擎。")).toBeVisible();
     expect(await screen.findByRole("link", { name: "迁移的 ASR" })).toBeVisible();
     await waitFor(() => expect(trigger).toHaveFocus());
   });
@@ -460,9 +464,9 @@ describe("engine management and diagnostics", () => {
     const { typed } = fixture(); const { router } = setup(typed);
     const trigger = await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: /^语音识别/ }));
-    fireEvent.change(screen.getByRole("textbox", { name: "搜索引擎" }), { target: { value: "asr-main" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "引擎状态" }), { target: { value: "healthy" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "排序" }), { target: { value: "name" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "搜索引擎" }), { target: { value: "asr-main" } });
+    choose(screen.getByRole("combobox", { name: "引擎状态" }), "检测通过");
+    choose(screen.getByRole("combobox", { name: "排序" }), "名称");
     const scroller = document.scrollingElement ?? document.documentElement;
     scroller.scrollTop = 96;
     fireEvent.click(trigger);
@@ -473,9 +477,9 @@ describe("engine management and diagnostics", () => {
     expect(scroller.scrollTop).toBe(96);
     scroller.scrollTop = 0;
     expect(screen.getByRole("button", { name: /^语音识别/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("textbox", { name: "搜索引擎" })).toHaveValue("asr-main");
-    expect(screen.getByRole("combobox", { name: "引擎状态" })).toHaveValue("healthy");
-    expect(screen.getByRole("combobox", { name: "排序" })).toHaveValue("name");
+    expect(screen.getByRole("searchbox", { name: "搜索引擎" })).toHaveValue("asr-main");
+    expect(screen.getByRole("combobox", { name: "引擎状态" })).toHaveTextContent("检测通过");
+    expect(screen.getByRole("combobox", { name: "排序" })).toHaveTextContent("名称");
   });
   it("loads a direct service URL without reading the catalog and can retry a failed read", async () => {
     const { api, typed } = fixture();
@@ -505,8 +509,8 @@ describe("engine management and diagnostics", () => {
   it("registers the duplex diarization implementation", async () => {
     const { api, typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: "diarization" } });
-    fireEvent.change(within(dialog).getByLabelText("接入接口"), { target: { value: "duplex" } });
+    choose(within(dialog).getByLabelText("处理能力"), "说话人分离");
+    choose(within(dialog).getByLabelText("接入接口"), "Sortformer 双向流（Nemotron-3）");
     fill(dialog, /^显示名称/, "Sortformer"); fill(dialog, /^服务地址/, "localhost:50051");
     fireEvent.click(within(dialog).getByRole("button", { name: "仅保存" }));
     await waitFor(() => expect(api.createEngine).toHaveBeenCalledWith(expect.objectContaining({ api: "ux_speaker_diarization_duplex", protocol: "grpc", target: "localhost:50051" })));
@@ -514,7 +518,7 @@ describe("engine management and diagnostics", () => {
   it.each(["diarization", "embedding"])("keeps the %s registration form for external services", async (kind) => {
     const { typed } = fixture(); setup(typed); await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" })); const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("处理能力"), { target: { value: kind } });
+    choose(within(dialog).getByLabelText("处理能力"), kindMeta[kind as EngineKind].label);
     expect(within(dialog).queryByRole("option", { name: /内置单说话人/ })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: /服务地址/ })).toBeEnabled();
   });

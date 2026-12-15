@@ -1277,6 +1277,32 @@ export interface components {
             expected_revision: number;
             document: components["schemas"]["AudioWorkflowDocument"];
         };
+        /** AudioWorkflowListItemRead */
+        AudioWorkflowListItemRead: {
+            /** Id */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Active Revision */
+            active_revision: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            summary?: components["schemas"]["WorkflowTopology"] | null;
+        };
         /** AudioWorkflowPatch */
         AudioWorkflowPatch: {
             /** Name */
@@ -2541,6 +2567,20 @@ export interface components {
             engine_id?: string | null;
             config?: components["schemas"]["StreamingSpeakerDiarizationConfig"];
         };
+        /** TopologyEdge */
+        TopologyEdge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+        };
+        /** TopologyNode */
+        TopologyNode: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+        };
         /** VadAudioPreviewRead */
         VadAudioPreviewRead: {
             /** Audio Base64 */
@@ -2591,6 +2631,12 @@ export interface components {
         };
         /** VectorSearchNodeConfig */
         VectorSearchNodeConfig: {
+            /**
+             * Execution
+             * @default search
+             * @enum {string}
+             */
+            execution: "search" | "dummy";
             /** Collection Name */
             collection_name: string;
             /** Vector Name */
@@ -2634,6 +2680,15 @@ export interface components {
             vectors: components["schemas"]["NamedVectorSchema"][];
             /** Template */
             template?: "voiceprint" | null;
+        };
+        /** VoiceAgentBindings */
+        VoiceAgentBindings: {
+            /** Workflow Name */
+            workflow_name: string | null;
+            /** Responses Model */
+            responses_model: string | null;
+            /** Tts Engine Name */
+            tts_engine_name: string | null;
         };
         /** VoiceAgentCreate */
         VoiceAgentCreate: {
@@ -2690,6 +2745,32 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
             definition: components["schemas"]["VoiceAgentDefinition"];
+        };
+        /** VoiceAgentListItemRead */
+        VoiceAgentListItemRead: {
+            /** Id */
+            id: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Draft Revision */
+            draft_revision: number;
+            /** Active Revision */
+            active_revision: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            summary?: components["schemas"]["VoiceAgentBindings"] | null;
         };
         /** VoiceAgentPatch */
         VoiceAgentPatch: {
@@ -2874,6 +2955,16 @@ export interface components {
             received_audio_cache_file_seconds: number;
             /** Revision */
             revision: number;
+        };
+        /**
+         * WorkflowTopology
+         * @description 列表只需要节点类型和连接，边界节点使用保留的 $input 和 $output。
+         */
+        WorkflowTopology: {
+            /** Nodes */
+            nodes: components["schemas"]["TopologyNode"][];
+            /** Edges */
+            edges: components["schemas"]["TopologyEdge"][];
         };
     };
     responses: never;
@@ -3902,7 +3993,9 @@ export interface operations {
     };
     list_audio_workflows_api_v1_audio_workflows_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_summary?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3915,7 +4008,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AudioWorkflowRead"][];
+                    "application/json": components["schemas"]["AudioWorkflowListItemRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4280,7 +4382,9 @@ export interface operations {
     };
     list_voice_agents_api_v1_voice_agents_get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_summary?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4293,7 +4397,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["VoiceAgentRead"][];
+                    "application/json": components["schemas"]["VoiceAgentListItemRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

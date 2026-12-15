@@ -4,10 +4,14 @@ Audio Workflow 是类型化、无环的音频处理图。资源有可编辑 draf
 
 ## 生命周期接口
 
+列表默认保留原有字段。传入 `include_summary=true` 后，每项增加 `summary`，内容与概览页一致。有活动版本时读取该版本的流程图，未发布时读取草稿。
+
+缩略图通过 `nodes` 中的 `id`、`kind` 和 `edges` 中的 `source`、`target` 绘制。`$input` 表示音频输入，`$output` 汇总命名出口。节点配置、端口和引擎参数仍从详情接口读取。
+
 | 方法和路径 | 请求/语义 | 成功响应 |
 | --- | --- | --- |
 | `GET /api/v1/audio-node-types` | 节点目录、端口和 JSON Schema | `AudioNodeTypeRead[]` |
-| `GET /api/v1/audio-workflows` | 列表 | `AudioWorkflowRead[]` |
+| `GET /api/v1/audio-workflows` | 可选 `include_summary`，默认 `false` | `AudioWorkflowListItemRead[]` |
 | `POST /api/v1/audio-workflows` | `slug/name/description/document?` | `201 AudioWorkflowRead` |
 | `GET /api/v1/audio-workflows/{workflow_id}` | 摘要 | `AudioWorkflowRead` |
 | `PATCH /api/v1/audio-workflows/{workflow_id}` | 仅 `name/description` | 更新后的摘要 |
@@ -89,7 +93,7 @@ curl -sS -X POST "http://localhost:8000/api/v1/audio-workflows/$WORKFLOW_ID/publ
 | `semantic_vad` | `segments: audio_segment` | `segments`、`speech_stopped`、`turn_progress` | `ux_vad` | `max_buffer_seconds`，默认 `fail_open` |
 | `asr` | `segments: audio_segment`，也接受 `diarization_segment` | `transcripts`、`speaker_transcripts` | `ux_speech` | `remove_punctuation` |
 | `audio_embedding` | `segments` | `embeddings` | `engine_feature` | 算法、维度、归一化 |
-| `vector_search` | `embeddings` | `results` | 无直接 Engine | Collection、Named Vector、top-k、阈值、filter |
+| `vector_search` | `embeddings`，dummy 模式用 `segments` | `results` | 无直接 Engine | 模式、Collection、Named Vector、top-k、阈值、filter |
 | `speaker_filter` | `segments`、`results` | 通过的 `segments`、`decisions`、`speech_started/stopped` | 无直接 Engine | Speaker ID 白名单、独立门控分数；未匹配和故障均 fail-closed |
 | `speaker_diarization` | `segments` | diarization `segments`、`local_results` | `ux_speaker_diarization` | 批次最短/最长秒数、送入 ASR 的最短分段秒数（`min_asr_segment_seconds`，默认 0.5）、可空的 `postprocessing`；默认使用 `audio_harness.diarization.vad_coverage` v1，显式 `null` 保留旧行为 |
 | `streaming_speaker_diarization` | `audio: pcm_chunk` 和 `segments: audio_segment` 或 `speech_audio_chunk`，两个输入均必需 | diarization `segments`、`local_results`、`cluster_results` | `ux_speaker_diarization_duplex` | 模型输入缓冲 320／640／1040 ms、待处理音频上限、累计片段上限 |
@@ -102,6 +106,8 @@ curl -sS -X POST "http://localhost:8000/api/v1/audio-workflows/$WORKFLOW_ID/publ
 `execution` 默认为 `"engine"`，在该模式下绑定兼容的服务实例。
 旧草稿中指向启用的本地 Dummy 条目的绑定在读取和保存时会归一化为节点选项，
 旧发布版本根据原有执行快照恢复。草稿读取不会增加修订号。
+
+人物搜索的 `config.execution` 默认为 `search`，接收 `embeddings`。设为 `dummy` 后，将原始语音片段接到 `segments`，每段产生带时间范围的空候选结果。dummy 模式无需音频向量引擎和 Qdrant。
 
 `physical_vad.audio` 是主音频入口，VAD 判定、切片及后续节点都使用同一份 PCM；
 `physical_vad.detection_audio` 是仅检测入口，只接受私有 `vad_audio_chunk`。同步降噪

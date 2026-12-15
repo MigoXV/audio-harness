@@ -57,3 +57,9 @@ HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect() {
 };
 
 afterEach(cleanup);
+
+// Radix Select 依赖的浏览器滚动与指针 API 在 jsdom 中尚未实现。
+HTMLElement.prototype.scrollIntoView ??= () => {};
+HTMLElement.prototype.hasPointerCapture ??= () => false;
+HTMLElement.prototype.setPointerCapture ??= () => {};
+HTMLElement.prototype.releasePointerCapture ??= () => {};

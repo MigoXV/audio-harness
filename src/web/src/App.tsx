@@ -1,6 +1,8 @@
+import { Loading } from "@eacsu/mina-ui";
 import { lazy, Suspense, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 
+import { WorkspaceTheme } from "./components/WorkspaceTheme";
 import { ShellNavigation } from "./components/ShellNavigation";
 
 import { apiClient } from "./api/client";
@@ -25,24 +27,54 @@ export function App({ api = apiClient }: AppProps) {
   const overview = useRuntimeOverview(api);
   const refreshAll = () => { void overview.refetch(); setRefreshVersion((value) => value + 1); };
 
-  return <div className="app-shell-new">
-    <ShellNavigation overview={overview.data ?? null} failed={overview.isError} onRefresh={refreshAll} />
-    <div className="app-content"><Suspense fallback={<main className="workspace-page"><div className="empty-state" role="status" aria-live="polite">正在加载页面…</div></main>}><Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/audio-workflows" element={<WorkflowListPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/audio-workflows/:workflowId/:legacyTab?" element={<WorkflowDetailPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/voice-agents" element={<VoiceAgentPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/voice-agents/new" element={<VoiceAgentCreatePage api={api} />} />
-      <Route path="/voice-agents/:profileId" element={<Navigate replace to="build" />} />
-      <Route path="/voice-agents/:profileId/:tab" element={<VoiceAgentDetailPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/engines/:engineId?" element={<EngineConsolePage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/agent-backends" element={<AgentBackendPage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/vectors" element={<VectorWorkspacePage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/runtime" element={<RuntimePage api={api} refreshVersion={refreshVersion} />} />
-      <Route path="/workflows" element={<Navigate replace to="/audio-workflows" />} />
-      <Route path="/orchestration" element={<Navigate replace to="/audio-workflows" />} />
-      <Route path="/settings" element={<Navigate replace to="/runtime" />} />
-      <Route path="*" element={<main className="workspace-page"><div className="empty-state"><strong>页面不存在</strong><NavLink to="/audio-workflows">返回工作流</NavLink></div></main>} />
-    </Routes></Suspense></div>
-  </div>;
+  return (
+    <WorkspaceTheme>
+      <div className="app-shell-new">
+        <ShellNavigation overview={overview.data ?? null} failed={overview.isError} onRefresh={refreshAll} />
+        <div className="app-content">
+          <Suspense
+            fallback={
+              <main className="workspace-page">
+                <Loading label="正在加载页面…" />
+              </main>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/audio-workflows" element={<WorkflowListPage api={api} refreshVersion={refreshVersion} />} />
+              <Route
+                path="/audio-workflows/:workflowId/:legacyTab?"
+                element={<WorkflowDetailPage api={api} refreshVersion={refreshVersion} />}
+              />
+              <Route path="/voice-agents" element={<VoiceAgentPage api={api} refreshVersion={refreshVersion} />} />
+              <Route path="/voice-agents/new" element={<VoiceAgentCreatePage api={api} />} />
+              <Route path="/voice-agents/:profileId" element={<Navigate replace to="build" />} />
+              <Route
+                path="/voice-agents/:profileId/:tab"
+                element={<VoiceAgentDetailPage api={api} refreshVersion={refreshVersion} />}
+              />
+              <Route path="/engines/:engineId?" element={<EngineConsolePage api={api} refreshVersion={refreshVersion} />} />
+              <Route path="/agent-backends" element={<AgentBackendPage api={api} refreshVersion={refreshVersion} />} />
+              <Route path="/vectors" element={<VectorWorkspacePage api={api} refreshVersion={refreshVersion} />} />
+              <Route path="/runtime" element={<RuntimePage api={api} refreshVersion={refreshVersion} />} />
+              <Route path="/workflows" element={<Navigate replace to="/audio-workflows" />} />
+              <Route path="/orchestration" element={<Navigate replace to="/audio-workflows" />} />
+              <Route path="/settings" element={<Navigate replace to="/runtime" />} />
+              <Route
+                path="*"
+                element={
+                  <main className="workspace-page">
+                    <div className="empty-state">
+                      <strong>页面不存在</strong>
+                      <NavLink to="/audio-workflows">返回工作流</NavLink>
+                    </div>
+                  </main>
+                }
+              />
+            </Routes>
+          </Suspense>
+        </div>
+      </div>
+    </WorkspaceTheme>
+  );
 }

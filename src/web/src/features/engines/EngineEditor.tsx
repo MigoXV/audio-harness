@@ -1,5 +1,4 @@
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import * as Dialog from "@radix-ui/react-dialog";
+import { Button, Checkbox, Dialog, Drawer, Field, TextField } from "@eacsu/mina-ui";
 import { useId, useRef, useState } from "react";
 import type { EngineAsset, EngineKind, EngineWritePayload } from "../../api/types";
 import { ApiError, errorMessage } from "../../api/client";
@@ -8,6 +7,8 @@ import { normalizeSlug } from "../forms/slug";
 import { blank, changedConfig, configOf, defaultVad, formOf, kindMeta, kinds, vadOf, vadParameters, validateForm } from "./model";
 import type { EngineForm, FieldErrors } from "./model";
 
+import { ChoiceField } from "../../components/ChoiceField";
+
 interface Props {
   engine: EngineAsset | null;
   initialKind: EngineKind;
@@ -15,9 +16,8 @@ interface Props {
   onSave: (payload: EngineWritePayload | Partial<EngineWritePayload>) => Promise<EngineAsset>;
   onSaved: (engine: EngineAsset, probe: boolean) => void;
   onClose: () => void;
-  restoreFocus: () => void;
 }
-export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, onClose, restoreFocus }: Props) {
+export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, onClose }: Props) {
   const [baseline] = useState(() => engine ? configOf(engine) : blank(initialKind));
   const [form, setForm] = useState(() => formOf(baseline));
   const [slugEdited, setSlugEdited] = useState(Boolean(engine));
@@ -69,8 +69,6 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
     } finally { savingRef.current = false; setSaving(false); }
   };
   const close = () => { if (savingRef.current) return; if (dirty) setConfirmClose(true); else onClose(); };
-  const fieldError = (key: string) => errors[key] && <small id={`${prefix}-${key}-error`} className="ec-field-error">{errors[key]}</small>;
-  const attrs = (key: string) => ({ id: `${prefix}-${key}`, "aria-invalid": Boolean(errors[key]), "aria-describedby": errors[key] ? `${prefix}-${key}-error` : undefined });
   const changeKind = (kind: EngineKind) => {
     const meta = kindMeta[kind];
     setForm(current => ({ ...current, kind, api: meta.api, protocol: meta.protocol,
@@ -78,66 +76,275 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
       request_timeout_seconds: kind === "llm" ? current.request_timeout_seconds || "180" : "" }));
     setErrors({}); setFailure(null);
   };
-  const credentialEnvironment = <label className="ec-full" htmlFor={`${prefix}-credential_env`}>服务进程环境变量名
-    <input {...attrs("credential_env")} value={form.credential_env ?? ""} maxLength={200} onChange={event => set("credential_env", event.target.value || null)} />
-    {fieldError("credential_env")}<small>与 API Key 至少填写一项。同时存在时优先使用 API Key。</small>
-  </label>;
-  return <>
-    <UnsavedChangesGuard when={dirty} saving={saving || blocked} onSave={() => save()} onDiscard={onClose}
-      dialogClassName="ec-confirm ec-overlay-panel" overlayClassName="ec-confirm-overlay" />
-    <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
-      <Dialog.Portal><Dialog.Overlay className="drawer-backdrop ec-editor-backdrop" /><Dialog.Content ref={contentRef} className={`ec-drawer ec-overlay-panel ${engine ? "ec-editor-edit" : "ec-editor-register"}`} onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }} aria-describedby={`${prefix}-description`}>
-        <header><div><Dialog.Title>{engine ? `编辑 ${engine.name}` : "接入推理服务"}</Dialog.Title><Dialog.Description id={`${prefix}-description`}>{registering ? "填写连接信息，可在保存后验证连通性。" : "保存连接配置；健康状态由实际复检结果更新。"}</Dialog.Description></div><button className="icon-button" aria-label="关闭编辑引擎" disabled={saving} onClick={close}>×</button></header>
-        <form className="ec-editor-form" onSubmit={event => { event.preventDefault(); void save(registering && form.enabled); }} noValidate>
-          <div className="ec-drawer-body">
-            {failure && <div className="alert alert-error" role="alert">{failure}</div>}
-            <div className="ec-editor-columns">
-              <fieldset disabled={saving || blocked} className="ec-fieldset"><legend>连接配置</legend><div className="ec-form-grid ec-connection-grid"><label htmlFor={`${prefix}-kind`}>{registering ? "处理能力" : "能力类型"}<select id={`${prefix}-kind`} disabled={Boolean(engine)} value={form.kind} onChange={event => changeKind(event.target.value as EngineKind)}>{kinds.map(kind => <option key={kind} value={kind}>{kindMeta[kind].label}</option>)}</select></label>
-                {form.kind === "diarization" ? <label htmlFor={`${prefix}-implementation`}>{registering ? "接入接口" : "实现"}<select id={`${prefix}-implementation`} value={form.api === "ux_speaker_diarization_duplex" ? "duplex" : "grpc"} onChange={event => {
-                  set("api", event.target.value === "duplex" ? "ux_speaker_diarization_duplex" : "ux_speaker_diarization");
-                }}><option value="grpc">外部 gRPC 引擎</option><option value="duplex">Sortformer 双向流（Nemotron-3）</option></select></label> : registering ? (
-                  <label htmlFor={`${prefix}-interface`}>接入接口<input id={`${prefix}-interface`} readOnly value={interfaceLabel} /></label>
-                ) : <p className="ec-full muted">接口：<code>{interfaceLabel}</code></p>}
-                <label className="ec-full" htmlFor={`${prefix}-target`}>{registering ? "服务地址" : addressLabel}<input {...attrs("target")} maxLength={500} value={form.target} onChange={event => set("target", event.target.value)} placeholder={form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"} />{fieldError("target")}{registering && <small>{addressHint}</small>}</label>
-                {form.kind === "llm" && <>
-                  <label className="ec-full" htmlFor={`${prefix}-api_key`}>{registering ? "API Key" : "模型 API Key"}<input {...attrs("api_key")} type="password" value={form.api_key ?? ""} autoComplete="off" maxLength={8192} onChange={event => set("api_key", event.target.value || null)} />{fieldError("api_key")}<small>{registering ? "也可在高级参数中指定凭据环境变量。" : "沿用当前服务的明文存储方式。"}</small></label>
-                  {!registering && credentialEnvironment}
-                </>}
-                {engine && <p className="ec-full muted">{engine.enabled ? "已启用" : "已停用"}；启用或停用请在详情中操作。</p>}
-              </div></fieldset>
-              <fieldset disabled={saving || blocked} className="ec-fieldset">
-                <legend>服务标识</legend><div className="ec-form-grid">
-                  <label htmlFor={`${prefix}-name`}>{registering ? "显示名称" : "名称"}<input {...attrs("name")} maxLength={200} value={form.name} placeholder={registering ? "请输入" : undefined} onChange={event => {
-                    const name = event.target.value; set("name", name);
-                    if (!engine && !slugEdited) set("slug", normalizeSlug(name));
-                  }} />{fieldError("name")}</label>
-                  <label className="ec-full" htmlFor={`${prefix}-slug`}>{optionalSlug ? "Slug（可选）" : "Slug"}<input {...attrs("slug")} maxLength={100} value={form.slug} placeholder={optionalSlug ? "自动生成" : undefined} onChange={event => { setSlugEdited(true); set("slug", event.target.value); }} />{fieldError("slug")}<small>{optionalSlug ? "留空时从名称生成，支持小写字母、数字和连字符。" : "小写字母、数字和连字符；中文名称请手动填写 Slug。"}</small></label>
-                  {!engine && <label className="switch-control ec-full"><input type="checkbox" checked={form.enabled} onChange={event => set("enabled", event.target.checked)} /><span>{form.enabled ? "启用服务并参与后台健康检查" : "暂不启用；保存后不参与健康检查"}</span></label>}
+  const credentialEnvironment = (
+    <TextField
+      label="服务进程环境变量名"
+      fieldClassName="ec-full"
+      error={errors.credential_env}
+      description="与 API Key 至少填写一项。同时存在时优先使用 API Key。"
+      value={form.credential_env ?? ""}
+      maxLength={200}
+      onChange={(event) => set("credential_env", event.target.value || null)}
+    />
+  );
+  return (
+    <>
+      <UnsavedChangesGuard when={dirty} saving={saving || blocked} onSave={() => save()} onDiscard={onClose} />
+      <Drawer
+        open
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        busy={saving}
+        size="lg"
+        closeLabel="关闭编辑引擎"
+        title={engine ? `编辑 ${engine.name}` : "接入推理服务"}
+        description={registering ? "填写连接信息，可在保存后验证连通性。" : "保存连接配置；健康状态由实际复检结果更新。"}
+      >
+        <div ref={contentRef} className={engine ? "ec-editor-edit" : "ec-editor-register"}>
+          <form
+            className="ec-editor-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save(registering && form.enabled);
+            }}
+            noValidate
+          >
+            <div className="ec-drawer-body">
+              {failure && (
+                <div className="alert alert-error" role="alert">
+                  {failure}
                 </div>
-              </fieldset>
-            </div>
-            <details className="ec-advanced" open={advanced} onToggle={event => setAdvanced(event.currentTarget.open)}><summary>描述与高级参数</summary>
-              <fieldset disabled={saving || blocked} className="ec-fieldset"><div className="ec-form-grid"><label className="ec-full" htmlFor={`${prefix}-description-field`}>描述<textarea id={`${prefix}-description-field`} rows={2} value={form.description ?? ""} onChange={event => set("description", event.target.value || null)} /></label>
-                <label htmlFor={`${prefix}-connect_timeout_seconds`}>连接超时（秒）<input {...attrs("connect_timeout_seconds")} type="number" min={0} step="any" value={form.connect_timeout_seconds} onChange={event => set("connect_timeout_seconds", event.target.value)} />{fieldError("connect_timeout_seconds")}</label>
-                <label htmlFor={`${prefix}-request_timeout_seconds`}>请求超时（秒）<input {...attrs("request_timeout_seconds")} type="number" min={0} step="any" value={form.request_timeout_seconds} onChange={event => set("request_timeout_seconds", event.target.value)} />{fieldError("request_timeout_seconds")}<small>留空使用服务默认值。</small></label>
-                {registering && form.kind === "llm" && credentialEnvironment}
+              )}
+              <div className="ec-editor-columns">
+                <fieldset disabled={saving || blocked} className="ec-fieldset">
+                  <legend>连接配置</legend>
+                  <div className="ec-form-grid ec-connection-grid">
+                    <ChoiceField
+                      label={registering ? "处理能力" : "能力类型"}
+                      id={`${prefix}-kind`}
+                      disabled={Boolean(engine)}
+                      value={form.kind}
+                      options={kinds.map((kind) => ({ value: kind, label: kindMeta[kind].label }))}
+                      onValueChange={(next) => changeKind(next as EngineKind)}
+                    />
+                    {form.kind === "diarization" ? (
+                      <ChoiceField
+                        label={registering ? "接入接口" : "实现"}
+                        id={`${prefix}-implementation`}
+                        value={form.api === "ux_speaker_diarization_duplex" ? "duplex" : "grpc"}
+                        options={[
+                          { value: "grpc", label: "外部 gRPC 引擎" },
+                          { value: "duplex", label: "Sortformer 双向流（Nemotron-3）" },
+                        ]}
+                        onValueChange={(next) => {
+                          set("api", next === "duplex" ? "ux_speaker_diarization_duplex" : "ux_speaker_diarization");
+                        }}
+                      />
+                    ) : registering ? (
+                      <TextField label="接入接口" id={`${prefix}-interface`} readOnly value={interfaceLabel} />
+                    ) : (
+                      <p className="ec-full muted">
+                        接口：<code>{interfaceLabel}</code>
+                      </p>
+                    )}
+                    <TextField
+                      label={registering ? "服务地址" : addressLabel}
+                      fieldClassName="ec-full"
+                      error={errors.target}
+                      description={registering && addressHint}
+                      maxLength={500}
+                      value={form.target}
+                      onChange={(event) => set("target", event.target.value)}
+                      placeholder={form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"}
+                    />
+                    {form.kind === "llm" && (
+                      <>
+                        <TextField
+                          label={registering ? "API Key" : "模型 API Key"}
+                          fieldClassName="ec-full"
+                          error={errors.api_key}
+                          description={registering ? "也可在高级参数中指定凭据环境变量。" : "沿用当前服务的明文存储方式。"}
+                          type="password"
+                          value={form.api_key ?? ""}
+                          autoComplete="off"
+                          maxLength={8192}
+                          onChange={(event) => set("api_key", event.target.value || null)}
+                        />
+                        {!registering && credentialEnvironment}
+                      </>
+                    )}
+                    {engine && <p className="ec-full muted">{engine.enabled ? "已启用" : "已停用"}；启用或停用请在详情中操作。</p>}
+                  </div>
+                </fieldset>
+                <fieldset disabled={saving || blocked} className="ec-fieldset">
+                  <legend>服务标识</legend>
+                  <div className="ec-form-grid">
+                    <TextField
+                      label={registering ? "显示名称" : "名称"}
+                      error={errors.name}
+                      maxLength={200}
+                      value={form.name}
+                      placeholder={registering ? "请输入" : undefined}
+                      onChange={(event) => {
+                        const name = event.target.value;
+                        set("name", name);
+                        if (!engine && !slugEdited) set("slug", normalizeSlug(name));
+                      }}
+                    />
+                    <TextField
+                      label={optionalSlug ? "Slug（可选）" : "Slug"}
+                      fieldClassName="ec-full"
+                      error={errors.slug}
+                      description={
+                        optionalSlug
+                          ? "留空时从名称生成，支持小写字母、数字和连字符。"
+                          : "小写字母、数字和连字符；中文名称请手动填写 Slug。"
+                      }
+                      maxLength={100}
+                      value={form.slug}
+                      placeholder={optionalSlug ? "自动生成" : undefined}
+                      onChange={(event) => {
+                        setSlugEdited(true);
+                        set("slug", event.target.value);
+                      }}
+                    />
+                    {!engine && (
+                      <label className="switch-control ec-full">
+                        <Checkbox checked={form.enabled} onChange={(event) => set("enabled", event.target.checked)} />
+                        <span>{form.enabled ? "启用服务并参与后台健康检查" : "暂不启用；保存后不参与健康检查"}</span>
+                      </label>
+                    )}
+                  </div>
+                </fieldset>
               </div>
-              {form.kind === "vad" && <section className="ec-vad"><h3>FireRed 后处理参数</h3><label className="switch-control"><input type="checkbox" checked={Boolean(vad)} onChange={event => {
-                const details = { ...form.details }; delete details.vad_postprocessing;
-                set("details", event.target.checked ? { ...details, vad_postprocessing: structuredClone(defaultVad) } : details);
-              }} /><span>覆盖 VAD 服务端默认后处理</span></label>{vad && <div className="ec-form-grid">{vadParameters.map(([key, label]) => <label key={key} htmlFor={`${prefix}-vad.${key}`}>{label}<input {...attrs(`vad.${key}`)} type="number" min={key === "speech_threshold" ? 0 : 1} max={key === "speech_threshold" ? 1 : undefined} step={key === "speech_threshold" ? .01 : 1} value={Number.isFinite(vad[key]) ? vad[key] : ""} onChange={event => set("details", { ...form.details, vad_postprocessing: { ...(form.details?.vad_postprocessing as object), parameters: { ...vad, [key]: event.target.value === "" ? NaN : Number(event.target.value) } } })} />{fieldError(`vad.${key}`)}</label>)}</div>}</section>}
-              </fieldset>
-            </details>
-          </div>
-          <footer>
-            <span className="ec-save-state" role="status">{saving ? "正在保存…" : dirty ? "有未保存的修改" : ""}</span>
-            <button type="button" className={registering ? "text-button ec-register-cancel" : "secondary-button"} disabled={saving} onClick={close}>取消</button>
-            {form.enabled && <button type="button" className="secondary-button" disabled={saving || blocked} onClick={() => void save(!registering)}>{registering ? "仅保存" : "保存并复检"}</button>}
-            <button type="submit" className="primary-button" disabled={saving || blocked || Boolean(engine && !dirty)}>{registering ? form.enabled ? "保存并验证" : "仅保存" : saving ? "保存中…" : "保存引擎"}</button>
-          </footer>
-        </form>
-      </Dialog.Content></Dialog.Portal>
-    </Dialog.Root>
-    <AlertDialog.Root open={confirmClose} onOpenChange={setConfirmClose}><AlertDialog.Portal><AlertDialog.Overlay className="drawer-backdrop ec-confirm-overlay" /><AlertDialog.Content className="confirm-dialog ec-confirm ec-overlay-panel"><AlertDialog.Title>还有未保存的修改</AlertDialog.Title><AlertDialog.Description>保存配置，或放弃这次修改后关闭。</AlertDialog.Description><div className="panel-actions"><AlertDialog.Cancel className="secondary-button">继续编辑</AlertDialog.Cancel><button className="danger-button" disabled={saving} onClick={onClose}>放弃修改</button><button className="primary-button" disabled={saving || blocked} onClick={async () => { setConfirmClose(false); await save(); }}>保存并关闭</button></div></AlertDialog.Content></AlertDialog.Portal></AlertDialog.Root>
-  </>;
+              <details className="ec-advanced" open={advanced} onToggle={(event) => setAdvanced(event.currentTarget.open)}>
+                <summary>描述与高级参数</summary>
+                <fieldset disabled={saving || blocked} className="ec-fieldset">
+                  <div className="ec-form-grid">
+                    <Field
+                      label="描述"
+                      className="ec-full"
+                      renderControl={(control) => (
+                        <textarea
+                          {...control}
+                          rows={2}
+                          value={form.description ?? ""}
+                          onChange={(event) => set("description", event.target.value || null)}
+                        />
+                      )}
+                    />
+                    <TextField
+                      label="连接超时（秒）"
+                      error={errors.connect_timeout_seconds}
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={form.connect_timeout_seconds}
+                      onChange={(event) => set("connect_timeout_seconds", event.target.value)}
+                    />
+                    <TextField
+                      label="请求超时（秒）"
+                      error={errors.request_timeout_seconds}
+                      description="留空使用服务默认值。"
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={form.request_timeout_seconds}
+                      onChange={(event) => set("request_timeout_seconds", event.target.value)}
+                    />
+                    {registering && form.kind === "llm" && credentialEnvironment}
+                  </div>
+                  {form.kind === "vad" && (
+                    <section className="ec-vad">
+                      <h3>FireRed 后处理参数</h3>
+                      <label className="switch-control">
+                        <Checkbox
+                          checked={Boolean(vad)}
+                          onChange={(event) => {
+                            const details = { ...form.details };
+                            delete details.vad_postprocessing;
+                            set(
+                              "details",
+                              event.target.checked ? { ...details, vad_postprocessing: structuredClone(defaultVad) } : details,
+                            );
+                          }}
+                        />
+                        <span>覆盖 VAD 服务端默认后处理</span>
+                      </label>
+                      {vad && (
+                        <div className="ec-form-grid">
+                          {vadParameters.map(([key, label]) => (
+                            <TextField
+                              label={label}
+                              key={key}
+                              error={errors[`vad.${key}`]}
+                              type="number"
+                              min={key === "speech_threshold" ? 0 : 1}
+                              max={key === "speech_threshold" ? 1 : undefined}
+                              step={key === "speech_threshold" ? 0.01 : 1}
+                              value={Number.isFinite(vad[key]) ? vad[key] : ""}
+                              onChange={(event) =>
+                                set("details", {
+                                  ...form.details,
+                                  vad_postprocessing: {
+                                    ...(form.details?.vad_postprocessing as object),
+                                    parameters: { ...vad, [key]: event.target.value === "" ? NaN : Number(event.target.value) },
+                                  },
+                                })
+                              }
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </fieldset>
+              </details>
+            </div>
+            <footer>
+              <span className="ec-save-state" role="status">
+                {saving ? "正在保存…" : dirty ? "有未保存的修改" : ""}
+              </span>
+              <Button type="button" disabled={saving} onClick={close}>
+                取消
+              </Button>
+              {form.enabled && (
+                <Button type="button" disabled={saving || blocked} onClick={() => void save(!registering)}>
+                  {registering ? "仅保存" : "保存并复检"}
+                </Button>
+              )}
+              <Button variant="primary" type="submit" disabled={saving || blocked || Boolean(engine && !dirty)}>
+                {registering ? (form.enabled ? "保存并验证" : "仅保存") : saving ? "保存中…" : "保存引擎"}
+              </Button>
+            </footer>
+          </form>
+        </div>
+      </Drawer>
+      <Dialog
+        open={confirmClose}
+        onOpenChange={setConfirmClose}
+        busy={saving}
+        title="还有未保存的修改"
+        description="保存配置，或放弃这次修改后关闭。"
+      >
+        <div className="panel-actions">
+          <Button onClick={() => setConfirmClose(false)}>继续编辑</Button>
+          <Button variant="ghost" data-tone="danger" disabled={saving} onClick={onClose}>
+            放弃修改
+          </Button>
+          <Button
+            variant="primary"
+            disabled={saving || blocked}
+            onClick={async () => {
+              setConfirmClose(false);
+              await save();
+            }}
+          >
+            保存并关闭
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  );
 }

@@ -1,3 +1,4 @@
+import { Button, Field, IconButton, Input } from "@eacsu/mina-ui";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -75,96 +76,116 @@ export function EngineModelPicker({ api, engine, value, label = "Responses 模�
     status = `已从 ${engine.name} 获取 ${items.length} 个模型。`;
   }
 
-  return <div
-    ref={rootRef}
-    className="engine-model-picker"
-    onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenForEngineId(null);
-    }}
-  >
-    <label htmlFor={inputId}>{label}</label>
-    <div className="engine-model-picker-controls">
-      <div className="engine-model-input-shell">
-        <input
-          ref={inputRef}
-          id={inputId}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls={listId}
-          aria-expanded={open}
-          aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-          disabled={!engine}
-          value={value}
-          onChange={(event) => {
-            onChange(event.target.value);
-            if (engine && items.length > 0) {
-              setOpenForEngineId(engine.id);
-              setActiveIndex(0);
-            }
-          }}
-          onFocus={showOptions}
-          onClick={showOptions}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowDown" && visibleItems.length > 0) {
-              event.preventDefault();
-              if (engine) setOpenForEngineId(engine.id);
-              setActiveIndex((current) => open ? Math.min(current + 1, visibleItems.length - 1) : 0);
-            } else if (event.key === "ArrowUp" && visibleItems.length > 0) {
-              event.preventDefault();
-              if (engine) setOpenForEngineId(engine.id);
-              setActiveIndex((current) => open && current >= 0 ? Math.max(current - 1, 0) : visibleItems.length - 1);
-            } else if (event.key === "Enter" && open && activeIndex >= 0 && visibleItems[activeIndex]) {
-              event.preventDefault();
-              selectItem(visibleItems[activeIndex]);
-            } else if (event.key === "Escape") {
-              setOpenForEngineId(null);
-              setActiveIndex(-1);
-            }
-          }}
-          placeholder={engine ? "选择或输入模型" : "先选择引擎"}
-        />
-        <button
-          type="button"
-          className="engine-model-toggle"
-          aria-label={open ? "收起模型列表" : "展开模型列表"}
-          aria-expanded={open}
-          disabled={!engine || items.length === 0}
-          onClick={() => {
-            if (open) {
-              setOpenForEngineId(null);
-            } else {
-              showOptions();
-              inputRef.current?.focus();
-            }
-          }}
-        >
-          <span aria-hidden="true">⌄</span>
-        </button>
-        {open && <ul id={listId} className="engine-model-options" role="listbox" aria-label="可用 Responses 模型">
-          {visibleItems.length > 0 ? visibleItems.map((item, index) => <li
-            key={item}
-            id={`${listId}-${index}`}
-            role="option"
-            aria-selected={item === value}
-            className={index === activeIndex ? "active" : undefined}
-            onMouseDown={(event) => event.preventDefault()}
-            onMouseEnter={() => setActiveIndex(index)}
-            onClick={() => selectItem(item)}
-          >
-            <span>{item}</span>
-            {item === value && <span className="engine-model-selected" aria-hidden="true">✓</span>}
-          </li>) : <li className="engine-model-empty">没有匹配项，可继续手动输入</li>}
-        </ul>}
-      </div>
-      <button
-        type="button"
-        className="secondary-button"
-        disabled={!engine || models.isFetching}
-        onClick={() => void models.refetch()}
-      >
-        {models.isFetching ? "获取中…" : "重新获取"}
-      </button>
+  return (
+    <div
+      ref={rootRef}
+      className="engine-model-picker"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpenForEngineId(null);
+      }}
+    >
+      <Field
+        id={inputId}
+        label={label}
+        description={
+          <span role="status" aria-live="polite">
+            {status}
+          </span>
+        }
+        renderControl={(control) => (
+          <div className="engine-model-picker-controls">
+            <div className="engine-model-input-shell">
+              <Input
+                ref={inputRef}
+                {...control}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls={listId}
+                aria-expanded={open}
+                aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+                disabled={!engine}
+                value={value}
+                onChange={(event) => {
+                  onChange(event.target.value);
+                  if (engine && items.length > 0) {
+                    setOpenForEngineId(engine.id);
+                    setActiveIndex(0);
+                  }
+                }}
+                onFocus={showOptions}
+                onClick={showOptions}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" && visibleItems.length > 0) {
+                    event.preventDefault();
+                    if (engine) setOpenForEngineId(engine.id);
+                    setActiveIndex((current) => (open ? Math.min(current + 1, visibleItems.length - 1) : 0));
+                  } else if (event.key === "ArrowUp" && visibleItems.length > 0) {
+                    event.preventDefault();
+                    if (engine) setOpenForEngineId(engine.id);
+                    setActiveIndex((current) => (open && current >= 0 ? Math.max(current - 1, 0) : visibleItems.length - 1));
+                  } else if (event.key === "Enter" && open && activeIndex >= 0 && visibleItems[activeIndex]) {
+                    event.preventDefault();
+                    selectItem(visibleItems[activeIndex]);
+                  } else if (event.key === "Escape" && open) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setOpenForEngineId(null);
+                    setActiveIndex(-1);
+                  }
+                }}
+                placeholder={engine ? "选择或输入模型" : "先选择引擎"}
+              />
+              <IconButton
+                type="button"
+                className="engine-model-toggle"
+                label={open ? "收起模型列表" : "展开模型列表"}
+                aria-expanded={open}
+                disabled={!engine || items.length === 0}
+                onClick={() => {
+                  if (open) {
+                    setOpenForEngineId(null);
+                  } else {
+                    showOptions();
+                    inputRef.current?.focus();
+                  }
+                }}
+              >
+                <span aria-hidden="true">⌄</span>
+              </IconButton>
+              {open && (
+                <ul id={listId} className="engine-model-options" role="listbox" aria-label="可用 Responses 模型">
+                  {visibleItems.length > 0 ? (
+                    visibleItems.map((item, index) => (
+                      <li
+                        key={item}
+                        id={`${listId}-${index}`}
+                        role="option"
+                        aria-selected={item === value}
+                        className={index === activeIndex ? "active" : undefined}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        onClick={() => selectItem(item)}
+                      >
+                        <span>{item}</span>
+                        {item === value && (
+                          <span className="engine-model-selected" aria-hidden="true">
+                            ✓
+                          </span>
+                        )}
+                      </li>
+                    ))
+                  ) : (
+                    <li className="engine-model-empty">没有匹配项，可继续手动输入</li>
+                  )}
+                </ul>
+              )}
+            </div>
+            <Button type="button" disabled={!engine || models.isFetching} onClick={() => void models.refetch()}>
+              {models.isFetching ? "获取中…" : "重新获取"}
+            </Button>
+          </div>
+        )}
+      />
     </div>
-    <small role="status" aria-live="polite">{status}</small>
-  </div>;
+  );
 }

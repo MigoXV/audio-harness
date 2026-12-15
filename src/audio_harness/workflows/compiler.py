@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any, Mapping
 
@@ -205,7 +205,8 @@ _NODE_SPECS: dict[str, AudioNodeSpec] = {
     ),
     "vector_search": AudioNodeSpec(
         kind="vector_search", display_name="人物搜索",
-        inputs={"embeddings": PortSpec(PortKind.EMBEDDING)},
+        inputs={"embeddings": PortSpec(PortKind.EMBEDDING), "segments": PortSpec(PortKind.AUDIO_SEGMENT)},
+        input_groups=(InputGroupSpec("source", ("embeddings", "segments")),),
         outputs={"results": PortSpec(PortKind.VECTOR_SEARCH_RESULT)},
         required_api=None, config_model=VectorSearchNodeConfig,
     ),
@@ -323,6 +324,14 @@ def speech_started_physical_vad(
     return None
 
 
+def _node_spec(node: AudioNode) -> AudioNodeSpec:
+    spec = _NODE_SPECS[node.kind]
+    if node.kind != "vector_search":
+        return spec
+    port = "segments" if node.config.execution == "dummy" else "embeddings"
+    return replace(spec, inputs={port: spec.inputs[port]}, input_groups=())
+
+
 def audio_node_catalog() -> tuple[AudioNodeSpec, ...]:
     return tuple(_NODE_SPECS[key] for key in sorted(_NODE_SPECS))
 
@@ -394,7 +403,7 @@ def compile_audio_graph(
     compiled: dict[str, CompiledAudioNode] = {}
 
     for node in definition.nodes:
-        spec = _NODE_SPECS[node.kind]
+        spec = _node_spec(node)
         if node.kind == "physical_vad" and any(
             isinstance(edge.source, NodeOutputRef)
             and edge.source.node_id == node.id
@@ -487,7 +496,7 @@ def compile_audio_graph(
                 )
             )
             continue
-        target_spec = _NODE_SPECS[target_node.kind]
+        target_spec = _node_spec(target_node)
         target_port = target_spec.inputs.get(edge.target.port)
         if target_port is None:
             diagnostics.append(
@@ -575,7 +584,7 @@ def compile_audio_graph(
         valid_edges.append(edge)
 
     for node in definition.nodes:
-        spec = _NODE_SPECS[node.kind]
+        spec = _node_spec(node)
         grouped_ports = {
             port_name
             for group in spec.input_groups
@@ -625,20 +634,17 @@ def compile_audio_graph(
         search_node = nodes_by_id.get(result_source.node_id)
         if search_node is None or search_node.kind != "vector_search":
             continue
-        embedding_edge = incoming.get((search_node.id, "embeddings"))
-        if embedding_edge is None or not isinstance(
-            embedding_edge.source,
-            NodeOutputRef,
-        ):
-            continue
-        embedding_node = nodes_by_id.get(embedding_edge.source.node_id)
-        if embedding_node is None or embedding_node.kind != "audio_embedding":
-            continue
-        embedding_segment_edge = incoming.get((embedding_node.id, "segments"))
-        if (
-            embedding_segment_edge is None
-            or embedding_segment_edge.source != segment_edge.source
-        ):
+        if search_node.config.execution == "dummy":
+            search_segment_edge = incoming.get((search_node.id, "segments"))
+        else:
+            embedding_edge = incoming.get((search_node.id, "embeddings"))
+            if embedding_edge is None or not isinstance(embedding_edge.source, NodeOutputRef):
+                continue
+            embedding_node = nodes_by_id.get(embedding_edge.source.node_id)
+            if embedding_node is None or embedding_node.kind != "audio_embedding":
+                continue
+            search_segment_edge = incoming.get((embedding_node.id, "segments"))
+        if search_segment_edge is None or search_segment_edge.source != segment_edge.source:
             diagnostics.append(
                 AudioGraphDiagnostic(
                     "speaker_filter_source_mismatch",
@@ -806,7 +812,7 @@ def restore_audio_graph(
         raise ValueError("执行计划文档不完整")
     compiled: dict[str, CompiledAudioNode] = {}
     for node in definition.nodes:
-        spec = _NODE_SPECS[node.kind]
+        spec = _node_spec(node)
         if raw_versions.get(node.id) != spec.version:
             raise ValueError(f"节点类型版本不兼容: {node.id}")
         raw = raw_snapshots.get(node.id)

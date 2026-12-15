@@ -4,7 +4,7 @@ Audio Harness 是一个面向实时语音推理的异步编排服务。它把推
 
 当前版本采用全新的数据库基线，不兼容旧版 Pipeline、Stage Workflow 或历史业务数据。
 
-Web UI 采用 MANAS 工作空间布局与苍渊·白垣双主题，默认白垣。导航、页面原型、共享变量和代码入口见 [UI 与 Figma 同步说明](docs/ui-figma-sync.md)。
+Web 控制台使用 `@eacsu/mina-ui`，默认采用白垣浅色主题。点击顶栏主题按钮可切换到苍渊深色主题，右键或按 Shift+F10 可跟随系统。组件、共享变量和原型入口见 [UI 与 Figma 同步说明](docs/ui-figma-sync.md)。
 
 ## 核心设计
 

@@ -1,19 +1,19 @@
 import { globalStyle } from "@vanilla-extract/css";
 import { vars } from "../styles/theme.css";
 
-const page = ".workflow-detail-page.vallum-test-page";
+const page = ".workflow-detail-page.flat-test-page";
 const agent = `${page}.agent-workspace`;
 const workflow = `${page}:not(.agent-workspace)`;
 
 globalStyle(`${page}.workspace-page`, {
   width: "100%", maxWidth: "none", margin: 0, padding: 0,
-  display: "flex", flexDirection: "column", background: vars.color.surfaceMuted,
+  display: "flex", flexDirection: "column", background: vars.color.canvas,
 });
 globalStyle(`${page} > .workflow-detail-layout`, { flex: 1, display: "flex", flexDirection: "column", height: "auto", minHeight: 0, gap: 0 });
 globalStyle(`${page} > .workflow-detail-layout > .agent-stage`, { flex: 1 });
 globalStyle(`${page} .workflow-detail-content`, {
   flex: 1, minHeight: 0, padding: `18px ${vars.space.x12} ${vars.space.x12}`,
-  border: 0, borderRadius: 0, background: vars.color.surfaceMuted,
+  border: 0, borderRadius: 0, background: vars.color.canvas,
 });
 globalStyle(`${page} .workflow-detail-content > .workflow-test-content`, { width: "100%", maxWidth: 1080, marginInline: 0 });
 globalStyle(`${agent} .workflow-detail-content`, { paddingTop: 40 });
@@ -22,8 +22,6 @@ globalStyle(`${page} .test-console`, { display: "flex", flexDirection: "column",
 globalStyle(`${page} .test-control-panel > .panel-heading`, { padding: 0, border: 0 });
 globalStyle(`${page} .test-control-panel > .panel-heading p`, { margin: 0, fontSize: 13, lineHeight: "20px", color: vars.color.textMuted });
 globalStyle(`${page} .test-connection-options`, { minHeight: 40, alignItems: "center" });
-globalStyle(`${page} .protocol-tabs`, { margin: 0 });
-globalStyle(`${page} .protocol-tabs button`, { fontSize: 13, fontWeight: 500 });
 globalStyle(`${page} .aha-extension-toggle`, { padding: 0, fontSize: 13 });
 globalStyle(`${page} .aha-extension-toggle input`, { margin: 0 });
 globalStyle(`${page} .connection-indicator`, { fontSize: 13, flexShrink: 0 });
@@ -52,12 +50,8 @@ globalStyle(`${workflow} .event-log summary`, { gap: 28 });
 globalStyle(`${agent} .test-control-panel > .panel-heading`, { paddingBottom: 15 });
 globalStyle(`${agent} .test-control-panel > .panel-heading h2`, { margin: "0 0 4px", fontSize: 26, lineHeight: "35px" });
 globalStyle(`${agent} .test-connection-options`, { justifyContent: "flex-start", gap: 28, marginTop: 0, border: 0 });
-globalStyle(`${agent} .protocol-tabs`, { gap: 18 });
-globalStyle(`${agent} .protocol-tabs button`, { minWidth: 44, padding: 0, border: 0, textAlign: "left" });
-globalStyle(`${agent} .protocol-tabs button:last-child`, { minWidth: 56 });
 globalStyle(`${agent} .test-control-panel > .panel-actions`, { flexWrap: "wrap", gap: 14, padding: "10px 0 4px", border: 0 });
 globalStyle(`${agent} .test-control-panel > .panel-actions > button`, { minHeight: 36 });
-globalStyle(`${agent} .test-control-panel > .panel-actions > .secondary-button`, { borderColor: "transparent" });
 globalStyle(`${agent} .test-control-panel .test-status`, {
   display: "flex", minHeight: 36, margin: 0, padding: "0 0 0 10px", border: 0, background: "transparent", color: vars.color.textMuted,
 });

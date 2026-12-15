@@ -11,7 +11,7 @@ from audio_harness.workflows.compiler import (
     compiled_audio_graph_document,
     restore_audio_graph,
 )
-from audio_harness.workflows.models import AudioWorkflowDocument
+from audio_harness.workflows.models import AudioWorkflowDocument, WorkflowTopology
 from audio_harness.workflows.repository import (
     AudioWorkflowDraft,
     AudioWorkflowRepository,
@@ -100,6 +100,11 @@ class AudioWorkflowService:
 
     async def list(self) -> tuple[AudioWorkflowSummary, ...]:
         return await self.repository.list()
+
+    async def list_with_topology(
+        self,
+    ) -> tuple[tuple[AudioWorkflowSummary, WorkflowTopology], ...]:
+        return await self.repository.list_with_topology()
 
     async def create(
         self,

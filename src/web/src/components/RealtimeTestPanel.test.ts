@@ -323,7 +323,7 @@ describe("RealtimeTestPanel", () => {
 
   it("defaults transcription tests to WSS and exposes AHA negotiation", () => {
     renderPanel("transcription");
-    expect(screen.getByRole("button", { name: "WSS" })).toHaveClass("active");
+    expect(screen.getByRole("button", { name: "WSS" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("checkbox", { name: "启用 AHA 扩展协议" })).toBeChecked();
     expect(screen.getByRole("region", { name: "AHA 处理状态" })).toHaveTextContent("VAD 处理位置等待进度");
     expect(screen.getByRole("region", { name: "AHA 处理状态" })).toHaveTextContent("最终聚类状态等待最终快照");
@@ -331,7 +331,7 @@ describe("RealtimeTestPanel", () => {
 
   it("defaults voice-agent tests to native WSS with optional AHA", () => {
     renderPanel("voice_agent");
-    expect(screen.getByRole("button", { name: "WSS" })).toHaveClass("active");
+    expect(screen.getByRole("button", { name: "WSS" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "WSS" })).toBeEnabled();
     expect(screen.getByRole("checkbox", { name: "启用 AHA 扩展协议" })).not.toBeChecked();
   });
@@ -339,8 +339,8 @@ describe("RealtimeTestPanel", () => {
   it("keeps WebRTC available as an explicit fallback", () => {
     renderPanel("voice_agent");
     fireEvent.click(screen.getByRole("button", { name: "WebRTC" }));
-    expect(screen.getByRole("button", { name: "WebRTC" })).toHaveClass("active");
-    expect(screen.getByRole("button", { name: "WSS" })).not.toHaveClass("active");
+    expect(screen.getByRole("button", { name: "WebRTC" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "WSS" })).toHaveAttribute("aria-pressed", "false");
   });
 });
 

@@ -9,6 +9,7 @@ from audio_harness.schemas.voice_agents import (
     VoiceAgentCreate,
     VoiceAgentDraftRead,
     VoiceAgentDraftUpdate,
+    VoiceAgentListItemRead,
     VoiceAgentPatch,
     VoiceAgentRead,
     VoiceAgentRevisionRead,
@@ -19,6 +20,7 @@ from audio_harness.schemas.workflows import (
     AudioWorkflowCreate,
     AudioWorkflowDraftRead,
     AudioWorkflowDraftUpdate,
+    AudioWorkflowListItemRead,
     AudioWorkflowPatch,
     AudioWorkflowRead,
     AudioWorkflowRevisionRead,
@@ -130,9 +132,20 @@ def create_workflow_router(
             for spec in audio_node_catalog()
         ]
 
-    @router.get("/audio-workflows", response_model=list[AudioWorkflowRead])
-    async def list_audio_workflows() -> list[AudioWorkflowRead]:
-        return [workflow_summary(item) for item in await workflows.list()]
+    @router.get(
+        "/audio-workflows",
+        response_model=list[AudioWorkflowListItemRead],
+        response_model_exclude_unset=True,
+    )
+    async def list_audio_workflows(
+        include_summary: bool = False,
+    ) -> list[AudioWorkflowListItemRead]:
+        if include_summary:
+            return [
+                AudioWorkflowListItemRead(**item.__dict__, summary=summary)
+                for item, summary in await workflows.list_with_topology()
+            ]
+        return [AudioWorkflowListItemRead(**item.__dict__) for item in await workflows.list()]
 
     @router.post(
         "/audio-workflows",
@@ -267,9 +280,20 @@ def create_workflow_router(
             )
         )
 
-    @router.get("/voice-agents", response_model=list[VoiceAgentRead])
-    async def list_voice_agents() -> list[VoiceAgentRead]:
-        return [VoiceAgentRead(**item.__dict__) for item in await voice_agents.list()]
+    @router.get(
+        "/voice-agents",
+        response_model=list[VoiceAgentListItemRead],
+        response_model_exclude_unset=True,
+    )
+    async def list_voice_agents(
+        include_summary: bool = False,
+    ) -> list[VoiceAgentListItemRead]:
+        if include_summary:
+            return [
+                VoiceAgentListItemRead(**item.__dict__, summary=summary)
+                for item, summary in await voice_agents.list_with_bindings()
+            ]
+        return [VoiceAgentListItemRead(**item.__dict__) for item in await voice_agents.list()]
 
     @router.post(
         "/voice-agents",

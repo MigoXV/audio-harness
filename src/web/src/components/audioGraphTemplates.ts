@@ -170,12 +170,13 @@ function audioEmbedding(document: AudioWorkflowDocument, vectorSpace?: VectorSpa
 function vectorSearch(document: AudioWorkflowDocument, vectorSpace?: VectorSpace) {
   const existing = outputNode(document, "vector_search", "vector_search")
     ?? existingNode(document, "vector_search", "vector-search");
-  if (existing) return { ...existing, id: "vector-search" };
+  if (existing) return { ...existing, id: "vector-search", config: { ...existing.config, execution: "search" as const } };
   return {
     id: "vector-search",
     kind: "vector_search" as const,
     engine_id: null,
     config: {
+      execution: "search" as const,
       collection_name: vectorSpace?.collection_name ?? "voiceprints",
       vector_name: vectorSpace?.vectors[0]?.name ?? "eres2netv2",
       top_k: 10,

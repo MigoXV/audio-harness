@@ -1,2 +1,4 @@
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@eacsu/mina-ui@0.2.0-alpha.2'

@@ -20,7 +20,12 @@ from audio_harness.database.models import (
     utc_now,
 )
 from audio_harness.database.mappers import asset_data
-from audio_harness.workflows.models import AudioWorkflowDocument, SpeakerExecutionNode, default_audio_workflow
+from audio_harness.workflows.models import (
+    AudioWorkflowDocument,
+    SpeakerExecutionNode,
+    WorkflowTopology,
+    default_audio_workflow,
+)
 from audio_harness.workflows.speaker_execution import normalize_legacy_speaker_bindings
 
 
@@ -104,24 +109,44 @@ class AudioWorkflowRepository:
             document, {engine.id: asset_data(engine) for engine in engines},
         )
 
+    @staticmethod
+    def _list_query():
+        return (
+            select(AudioWorkflow, AudioWorkflowRevision.revision)
+            .outerjoin(
+                AudioWorkflowActivation,
+                AudioWorkflowActivation.audio_workflow_id == AudioWorkflow.id,
+            )
+            .outerjoin(
+                AudioWorkflowRevision,
+                AudioWorkflowRevision.id
+                == AudioWorkflowActivation.active_revision_id,
+            )
+            .order_by(AudioWorkflow.created_at, AudioWorkflow.id)
+        )
+
     async def list(self) -> tuple[AudioWorkflowSummary, ...]:
         async with self._session_factory() as session:
-            rows = (
-                await session.execute(
-                    select(AudioWorkflow, AudioWorkflowRevision.revision)
-                    .outerjoin(
-                        AudioWorkflowActivation,
-                        AudioWorkflowActivation.audio_workflow_id == AudioWorkflow.id,
-                    )
-                    .outerjoin(
-                        AudioWorkflowRevision,
-                        AudioWorkflowRevision.id
-                        == AudioWorkflowActivation.active_revision_id,
-                    )
-                    .order_by(AudioWorkflow.created_at, AudioWorkflow.id)
-                )
-            ).all()
+            rows = (await session.execute(self._list_query())).all()
         return tuple(self._summary(workflow, active_revision) for workflow, active_revision in rows)
+
+    async def list_with_topology(
+        self,
+    ) -> tuple[tuple[AudioWorkflowSummary, WorkflowTopology], ...]:
+        query = self._list_query().add_columns(AudioWorkflowRevision.document)
+        async with self._session_factory() as session:
+            rows = (await session.execute(query)).all()
+        return tuple(
+            (
+                self._summary(workflow, active),
+                WorkflowTopology.from_document(
+                    AudioWorkflowDocument.model_validate(
+                        document if active is not None else workflow.draft_document
+                    )
+                ),
+            )
+            for workflow, active, document in rows
+        )
 
     async def get_summary(self, workflow_id: str) -> AudioWorkflowSummary:
         async with self._session_factory() as session:

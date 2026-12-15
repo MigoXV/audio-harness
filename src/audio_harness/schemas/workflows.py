@@ -7,7 +7,7 @@ from pydantic import Field
 
 from audio_harness.engines.models import EngineApi
 from audio_harness.schemas.base import StrictSchema
-from audio_harness.workflows.models import AudioWorkflowDocument
+from audio_harness.workflows.models import AudioWorkflowDocument, WorkflowTopology
 
 
 class AudioWorkflowCreate(StrictSchema):
@@ -31,6 +31,10 @@ class AudioWorkflowRead(StrictSchema):
     active_revision: int | None
     created_at: datetime
     updated_at: datetime
+
+
+class AudioWorkflowListItemRead(AudioWorkflowRead):
+    summary: WorkflowTopology | None = None
 
 
 class AudioWorkflowDraftUpdate(StrictSchema):

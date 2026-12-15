@@ -6,9 +6,11 @@ Voice Agent 在已发布 Audio Workflow 上绑定 OpenAI-compatible Responses、
 
 ## Agent 接口
 
+列表默认保留原有字段。传入 `include_summary=true` 后，每项增加 `summary`，展示构建页当前草稿绑定的工作流名称 `workflow_name`、对话模型 `responses_model` 和 TTS 引擎名称 `tts_engine_name`。缺少绑定时相应字段为 `null`。即使已有活动版本，这些字段仍取自草稿。列表不返回提示词、密钥或引擎配置。
+
 | 方法和路径 | 请求/语义 | 成功响应 |
 | --- | --- | --- |
-| `GET /api/v1/voice-agents` | 列表 | `VoiceAgentRead[]` |
+| `GET /api/v1/voice-agents` | 可选 `include_summary`，默认 `false` | `VoiceAgentListItemRead[]` |
 | `POST /api/v1/voice-agents` | 元数据和 `VoiceAgentDefinition` | `201 VoiceAgentRead` |
 | `GET /api/v1/voice-agents/{profile_id}` | 摘要 | `VoiceAgentRead` |
 | `PATCH /api/v1/voice-agents/{profile_id}` | `name/description` | 更新摘要 |

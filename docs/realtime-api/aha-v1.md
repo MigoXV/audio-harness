@@ -172,6 +172,8 @@ stopped 和下一物理段的 started；两段使用不同 `physical_segment_id`
 
 ## 人物向量检索
 
+测试工作流可使用 `vector_search.config.execution="dummy"`。占位成功事件使用同一事件类型，返回 `groups: []` 和对应片段的时间范围。
+
 共同字段：`audio_start_ms/audio_end_ms`、`collection_name`、`vector_name`。若检索时已经创建 OpenAI turn，事件还会携带 `item_id`；声纹过滤工作流可能先完成检索、后决定是否创建 turn，此时 `item_id` 省略，但检索事件仍会立即发送。成功事件：
 
 ```json

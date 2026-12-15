@@ -146,7 +146,7 @@
     "vallum": {
       "bgPrimary": {
         "$type": "color",
-        "$value": "#FCFBF8"
+        "$value": "#F8F7F2"
       },
       "bgSecondary": {
         "$type": "color",
@@ -158,7 +158,7 @@
       },
       "surfaceSubtle": {
         "$type": "color",
-        "$value": "#F8F7F2"
+        "$value": "#EEECE5"
       },
       "selected": {
         "$type": "color",

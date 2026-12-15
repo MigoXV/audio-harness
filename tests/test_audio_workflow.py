@@ -52,6 +52,8 @@ from audio_harness.workflows.models import (
 from audio_harness.workflows.compiler import (
     AudioGraphValidationError,
     compile_audio_graph,
+    compiled_audio_graph_document,
+    restore_audio_graph,
     speech_started_physical_vad,
 )
 from audio_harness.workflows.runtime import (
@@ -958,6 +960,55 @@ async def test_vector_search_result_reaches_named_output_without_breaking_asr(
         assert vector_output.payload.error_code == "vector_search_failed"
         assert vector_output.payload.error_message == "qdrant unavailable"
         assert vector_output.payload.groups == ()
+
+
+@pytest.mark.asyncio
+async def test_dummy_vector_search_uses_segment_timing_without_an_embedding_engine(
+    assets: dict[str, EngineAssetData],
+) -> None:
+    definition = _definition()
+    definition.nodes.append(VectorSearchNode(
+        id="vector-search",
+        config=VectorSearchNodeConfig(
+            execution="dummy", collection_name="voiceprints", vector_name="eres2netv2",
+        ),
+    ))
+    definition.edges.append(AudioEdge(
+        id="semantic-vector-search",
+        source=NodeOutputRef(node_id="semantic", port="segments"),
+        target=NodeInputRef(node_id="vector-search", port="segments"),
+    ))
+    definition.outputs.append(NamedOutputBinding(
+        name="vector_search",
+        source=NodeOutputRef(node_id="vector-search", port="results"),
+    ))
+    plan = compile_audio_graph(definition, assets=assets)
+    restored = restore_audio_graph(definition, compiled_audio_graph_document(plan))
+    runtime = AudioWorkflowRuntime(
+        plan=restored,
+        inferencers={
+            "physical": _Vad([VadInferencer.Update(boundaries=((0, 8),), processed_samples=8)]),
+            "semantic": _Vad([], turns=[True]),
+            "asr": _Asr(),
+        },
+        runtime_config=AudioRuntimeConfig(2, 8),
+        asr_semaphore=asyncio.Semaphore(1),
+    )
+    outputs = [
+        output async for output in runtime.stream(
+            _chunks(),
+            AudioInferenceRequest(
+                recognition=AsrInferencer.Options(sample_rate=4, language_code="zh-CN"),
+                include_vector_search=True,
+            ),
+        )
+    ]
+    assert {output.name for output in outputs} == {"primary_transcript", "vector_search"}
+    vector_output = next(output.payload for output in outputs if output.name == "vector_search")
+    assert vector_output == VectorSearchResult(
+        start_sample=0, end_sample=8, sample_rate=4,
+        collection_name="voiceprints", vector_name="eres2netv2", groups=(), latency_ms=0.0,
+    )
 
 
 def _dual_definition() -> AudioWorkflowDocument:

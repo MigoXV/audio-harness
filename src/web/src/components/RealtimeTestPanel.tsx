@@ -1,3 +1,4 @@
+import { Button, Checkbox, TextField, ViewSwitcher } from "@eacsu/mina-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { errorMessage } from "../api/client";
@@ -893,85 +894,346 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
         <div className="panel-heading">
           <div>
             <h2>{agentTest ? "端到端对话测试" : "实时转写测试"}</h2>
-            <p>{agentTest ? "音频、转写和回复仅保留在当前浏览器内存。" : workflowDesktop && nodeCount !== undefined ? `验证 VAD 切段与 ASR 转写 · ${nodeCount} 个节点` : "验证 VAD 切段与 ASR 转写。"}</p>
+            <p>
+              {agentTest
+                ? "音频、转写和回复仅保留在当前浏览器内存。"
+                : workflowDesktop && nodeCount !== undefined
+                  ? `验证 VAD 切段与 ASR 转写 · ${nodeCount} 个节点`
+                  : "验证 VAD 切段与 ASR 转写。"}
+            </p>
           </div>
-          {!agentDesktop && (headerAction ? <div className="test-heading-actions">{connectionIndicator}{headerAction}</div> : connectionIndicator)}
+          {!agentDesktop &&
+            (headerAction ? (
+              <div className="test-heading-actions">
+                {connectionIndicator}
+                {headerAction}
+              </div>
+            ) : (
+              connectionIndicator
+            ))}
         </div>
         <div className="test-connection-options">
-          <div className="protocol-tabs" role="group" aria-label="连接协议">
-            <button className={protocol === "wss" ? "active" : ""} aria-pressed={protocol === "wss"} disabled={connectionLocked} onClick={() => setProtocol("wss")}>WSS</button>
-            <button className={protocol === "webrtc" ? "active" : ""} aria-pressed={protocol === "webrtc"} disabled={connectionLocked} onClick={() => setProtocol("webrtc")}>WebRTC</button>
-          </div>
-          <label className="switch-control aha-extension-toggle"><input type="checkbox" checked={ahaEnabled} disabled={connectionLocked} onChange={(event) => setAhaEnabled(event.target.checked)} /><span>启用 AHA 扩展协议</span></label>
+          <ViewSwitcher
+            label="连接协议"
+            value={protocol}
+            onValueChange={(next) => setProtocol(next as typeof protocol)}
+            items={[
+              { value: "wss", label: "WSS", disabled: connectionLocked },
+              { value: "webrtc", label: "WebRTC", disabled: connectionLocked },
+            ]}
+          />
+          <label className="switch-control aha-extension-toggle">
+            <Checkbox checked={ahaEnabled} disabled={connectionLocked} onChange={(event) => setAhaEnabled(event.target.checked)} />
+            <span>启用 AHA 扩展协议</span>
+          </label>
         </div>
         {!agentDesktop && testStatus}
         {!canTest && <div className="alert alert-warning">{blockedReason ?? "请先完成配置并发布资源。"}</div>}
         <div className="panel-actions">
-          <button className="primary-button" disabled={!canTest || connectionLocked} title={!canTest ? blockedReason : undefined} onClick={() => void start()}>开始麦克风测试</button>
-          <button className="secondary-button" disabled={connection === "idle"} onClick={() => void stop()}>停止并清除</button>
-          {agentDesktop && <>{testStatus}{connectionIndicator}</>}
+          <Button
+            variant="primary"
+            disabled={!canTest || connectionLocked}
+            title={!canTest ? blockedReason : undefined}
+            onClick={() => void start()}
+          >
+            开始麦克风测试
+          </Button>
+          <Button disabled={connection === "idle"} onClick={() => void stop()}>
+            停止并清除
+          </Button>
+          {agentDesktop && (
+            <>
+              {testStatus}
+              {connectionIndicator}
+            </>
+          )}
         </div>
         <audio ref={remoteAudioRef} autoPlay className="remote-audio" />
       </section>
 
       <section className={`conversation-grid ${workflowKind === "transcription" ? "transcription-only" : ""}`}>
-        <article className="panel conversation-card"><div className="conversation-label">{agentTest ? "用户转写" : "实时转写"}{transcriptBadge && <span className="interim-badge">{transcriptBadge}</span>}</div><p className={transcriptIsPending ? "interim-transcript" : undefined} data-waiting={transcriptView.text ? undefined : true}>{transcriptView.text || (agentDesktop ? "开始说话后，实时转写会显示在这里。" : "开始麦克风测试后，转写内容会显示在这里。")}</p></article>
-        {agentTest && <article className="panel conversation-card assistant-card"><div className="conversation-label">模型回复</div><p data-waiting={assistant ? undefined : true}>{assistant || "Responses 文本增量会显示在这里，并同步送入 TTS。"}</p></article>}
+        <article className="panel conversation-card">
+          <div className="conversation-label">
+            {agentTest ? "用户转写" : "实时转写"}
+            {transcriptBadge && <span className="interim-badge">{transcriptBadge}</span>}
+          </div>
+          <p className={transcriptIsPending ? "interim-transcript" : undefined} data-waiting={transcriptView.text ? undefined : true}>
+            {transcriptView.text || (agentDesktop ? "开始说话后，实时转写会显示在这里。" : "开始麦克风测试后，转写内容会显示在这里。")}
+          </p>
+        </article>
+        {agentTest && (
+          <article className="panel conversation-card assistant-card">
+            <div className="conversation-label">模型回复</div>
+            <p data-waiting={assistant ? undefined : true}>{assistant || "Responses 文本增量会显示在这里，并同步送入 TTS。"}</p>
+          </article>
+        )}
       </section>
 
-      {ahaEnabled && workflowKind === "voice_agent" && backendVisible && <section className="panel backend-runtime-panel" aria-label="Agent Backend 执行状态">
-        <details className="backend-runtime-details"><summary><div><p className="eyebrow">AGENT BACKEND</p><strong>DSH 执行进度</strong><small>{backendActivity.sessionId ? `Session ${backendActivity.sessionId}` : "正在建立 DSH session"}</small></div><span className={`status-chip backend-status-${backendActivity.status}`}>{backendStatusLabel}</span><i aria-hidden="true">⌄</i></summary>
-          <div className="backend-runtime-content">
-            {backendActivity.status === "running" && <div className="panel-actions"><button className="danger-button" onClick={cancelBackend}>取消 DSH 任务</button></div>}
-            {backendActivity.text && <div className="backend-progress-text">{backendActivity.text}</div>}
-            {backendActivity.tools.length > 0 && <div className="backend-tool-list">{backendActivity.tools.map((tool) => <article key={tool.callId}><span className={`backend-tool-state backend-tool-${tool.status}`}>{tool.status === "running" ? "运行中" : tool.status === "completed" ? "完成" : "失败"}</span><strong>{tool.name}</strong><code>{tool.detail || "等待结果"}</code></article>)}</div>}
-            {backendActivity.message && <div className={backendActivity.status === "failed" ? "alert alert-error" : "alert alert-warning"}>{backendActivity.message}</div>}
+      {ahaEnabled && workflowKind === "voice_agent" && backendVisible && (
+        <section className="panel backend-runtime-panel" aria-label="Agent Backend 执行状态">
+          <details className="backend-runtime-details">
+            <summary>
+              <div>
+                <p className="eyebrow">AGENT BACKEND</p>
+                <strong>DSH 执行进度</strong>
+                <small>{backendActivity.sessionId ? `Session ${backendActivity.sessionId}` : "正在建立 DSH session"}</small>
+              </div>
+              <span className={`status-chip backend-status-${backendActivity.status}`}>{backendStatusLabel}</span>
+              <i aria-hidden="true">⌄</i>
+            </summary>
+            <div className="backend-runtime-content">
+              {backendActivity.status === "running" && (
+                <div className="panel-actions">
+                  <Button variant="ghost" data-tone="danger" onClick={cancelBackend}>
+                    取消 DSH 任务
+                  </Button>
+                </div>
+              )}
+              {backendActivity.text && <div className="backend-progress-text">{backendActivity.text}</div>}
+              {backendActivity.tools.length > 0 && (
+                <div className="backend-tool-list">
+                  {backendActivity.tools.map((tool) => (
+                    <article key={tool.callId}>
+                      <span className={`backend-tool-state backend-tool-${tool.status}`}>
+                        {tool.status === "running" ? "运行中" : tool.status === "completed" ? "完成" : "失败"}
+                      </span>
+                      <strong>{tool.name}</strong>
+                      <code>{tool.detail || "等待结果"}</code>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {backendActivity.message && (
+                <div className={backendActivity.status === "failed" ? "alert alert-error" : "alert alert-warning"}>
+                  {backendActivity.message}
+                </div>
+              )}
+            </div>
+          </details>
+        </section>
+      )}
+
+      {ahaEnabled && backendApproval && (
+        <section className="panel backend-interaction-card backend-approval-card" aria-label="DSH 审批请求">
+          <div>
+            <p className="eyebrow">APPROVAL REQUIRED</p>
+            <h2>{backendApproval.toolName} 请求执行</h2>
+            <p>{backendApproval.reason || "DSH 未提供额外审批原因。"}</p>
           </div>
-        </details>
-      </section>}
+          <div className="panel-actions">
+            <Button variant="ghost" data-tone="danger" disabled={backendApproval.submitting} onClick={() => answerApproval(false)}>
+              拒绝
+            </Button>
+            <Button variant="primary" disabled={backendApproval.submitting} onClick={() => answerApproval(true)}>
+              {backendApproval.submitting ? "正在提交…" : "仅允许这次"}
+            </Button>
+          </div>
+        </section>
+      )}
 
-      {ahaEnabled && backendApproval && <section className="panel backend-interaction-card backend-approval-card" aria-label="DSH 审批请求"><div><p className="eyebrow">APPROVAL REQUIRED</p><h2>{backendApproval.toolName} 请求执行</h2><p>{backendApproval.reason || "DSH 未提供额外审批原因。"}</p></div><div className="panel-actions"><button className="danger-button" disabled={backendApproval.submitting} onClick={() => answerApproval(false)}>拒绝</button><button className="primary-button" disabled={backendApproval.submitting} onClick={() => answerApproval(true)}>{backendApproval.submitting ? "正在提交…" : "仅允许这次"}</button></div></section>}
-
-      {ahaEnabled && backendQuestion && <section className="panel backend-interaction-card backend-question-card" aria-label="DSH 结构化问题"><div className="panel-heading"><div><p className="eyebrow">INPUT REQUIRED</p><h2>DSH 需要补充信息</h2><p>界面回答与下一句语音回答先到者生效。</p></div></div><div className="backend-question-list">{backendQuestion.questions.map((question) => <fieldset key={question.id} disabled={backendQuestion.submitting}><legend>{question.question || question.id}</legend>{question.options.map((option) => { const selected = (backendQuestion.selections[question.id] ?? []).includes(option.label); return <label className="backend-question-option" key={option.label}><input type={question.multiSelect ? "checkbox" : "radio"} name={`backend-question-${question.id}`} checked={selected} onChange={() => toggleQuestionOption(question, option.label)} /><span><strong>{option.label}</strong>{option.description && <small>{option.description}</small>}</span></label>; })}<label><span>自定义回答（可选）</span><input value={backendQuestion.custom[question.id] ?? ""} onChange={(event) => setBackendQuestion({ ...backendQuestion, custom: { ...backendQuestion.custom, [question.id]: event.target.value } })} /></label></fieldset>)}</div><div className="panel-actions"><button className="primary-button" disabled={backendQuestion.submitting} onClick={answerQuestions}>{backendQuestion.submitting ? "正在提交…" : "提交结构化答案"}</button></div></section>}
+      {ahaEnabled && backendQuestion && (
+        <section className="panel backend-interaction-card backend-question-card" aria-label="DSH 结构化问题">
+          <div className="panel-heading">
+            <div>
+              <p className="eyebrow">INPUT REQUIRED</p>
+              <h2>DSH 需要补充信息</h2>
+              <p>界面回答与下一句语音回答先到者生效。</p>
+            </div>
+          </div>
+          <div className="backend-question-list">
+            {backendQuestion.questions.map((question) => (
+              <fieldset key={question.id} disabled={backendQuestion.submitting}>
+                <legend>{question.question || question.id}</legend>
+                {question.options.map((option) => {
+                  const selected = (backendQuestion.selections[question.id] ?? []).includes(option.label);
+                  const props = {
+                    name: "backend-question-" + question.id,
+                    checked: selected,
+                    onChange: () => toggleQuestionOption(question, option.label),
+                  };
+                  return (
+                    <label className="backend-question-option" key={option.label}>
+                      {question.multiSelect ? <Checkbox {...props} /> : <input type="radio" {...props} />}
+                      <span>
+                        <strong>{option.label}</strong>
+                        {option.description && <small>{option.description}</small>}
+                      </span>
+                    </label>
+                  );
+                })}
+                <TextField
+                  label="自定义回答（可选）"
+                  value={backendQuestion.custom[question.id] ?? ""}
+                  onChange={(event) =>
+                    setBackendQuestion({ ...backendQuestion, custom: { ...backendQuestion.custom, [question.id]: event.target.value } })
+                  }
+                />
+              </fieldset>
+            ))}
+          </div>
+          <div className="panel-actions">
+            <Button variant="primary" disabled={backendQuestion.submitting} onClick={answerQuestions}>
+              {backendQuestion.submitting ? "正在提交…" : "提交结构化答案"}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {!agentTest && <h3 className="workflow-diagnostics-heading">运行诊断</h3>}
       {agentDesktop && <h3 className="agent-latency-heading">延迟诊断</h3>}
       <section className={`latency-grid ${agentTest ? "agent-latencies" : "transcription-only"}`}>
-        <div className="metric-card"><span>{workflowDesktop ? "首个中间结果" : "检测到语音 → 首个中间结果"}</span><strong data-waiting={latencies.interim == null || undefined}>{displayMs(latencies.interim, workflowDesktop ? "—" : "等待中间结果")}</strong></div>
-        <div className="metric-card"><span>{workflowDesktop ? "最终转写" : "话音结束 → 最终转写"}</span><strong data-waiting={latencies.transcription == null || undefined}>{displayMs(latencies.transcription, workflowDesktop ? "—" : "等待最终转写")}</strong></div>
-        {agentTest && <><div className="metric-card"><span>转写 → 模型首字</span><strong data-waiting={latencies.model == null || undefined}>{displayMs(latencies.model, "等待模型首字")}</strong></div><div className="metric-card"><span>模型首字 → TTS 首个音频块</span><strong data-waiting={latencies.audio == null || undefined}>{displayMs(latencies.audio, "等待 TTS 音频")}</strong></div></>}
+        <div className="metric-card">
+          <span>{workflowDesktop ? "首个中间结果" : "检测到语音 → 首个中间结果"}</span>
+          <strong data-waiting={latencies.interim == null || undefined}>
+            {displayMs(latencies.interim, workflowDesktop ? "—" : "等待中间结果")}
+          </strong>
+        </div>
+        <div className="metric-card">
+          <span>{workflowDesktop ? "最终转写" : "话音结束 → 最终转写"}</span>
+          <strong data-waiting={latencies.transcription == null || undefined}>
+            {displayMs(latencies.transcription, workflowDesktop ? "—" : "等待最终转写")}
+          </strong>
+        </div>
+        {agentTest && (
+          <>
+            <div className="metric-card">
+              <span>转写 → 模型首字</span>
+              <strong data-waiting={latencies.model == null || undefined}>{displayMs(latencies.model, "等待模型首字")}</strong>
+            </div>
+            <div className="metric-card">
+              <span>模型首字 → TTS 首个音频块</span>
+              <strong data-waiting={latencies.audio == null || undefined}>{displayMs(latencies.audio, "等待 TTS 音频")}</strong>
+            </div>
+          </>
+        )}
       </section>
 
-      {(ahaEnabled || workflowKind === "transcription") && <section className="latency-grid transcription-only" aria-label="AHA 处理状态">
-        <div className="metric-card"><span>VAD 处理位置</span><strong data-waiting={vadProgress ? undefined : true}>{vadProgress ? `${vadProgress.final ? "100% · " : "处理中 · "}${displayMs(vadProgress.processedAudioMs, "等待进度")}` : workflowDesktop ? "—" : "等待进度"}</strong></div>
-        <div className="metric-card"><span>最终聚类状态</span><strong data-waiting={finalCluster ? undefined : true}>{finalCluster ? finalCluster.status === "completed" ? `完成 r${finalCluster.revision} · ${finalCluster.assignments} 个片段` : `失败 r${finalCluster.revision}` : workflowDesktop ? "—" : "等待最终快照"}</strong></div>
-      </section>}
-
-      {(vectorSearch || speakerFilter) && <div className="realtime-diagnostics-grid">
-        {vectorSearch && <details className="panel realtime-vector-results" aria-label="人物搜索结果" open={vectorResultsOpen} onToggle={(event) => setVectorResultsOpen(event.currentTarget.open)}>
-          <summary><span>人物搜索结果</span><small>{vectorSearch.error ? "检索失败" : `${vectorSearch.groups.length} 个候选人`}</small><i aria-hidden="true">⌄</i></summary>
-          <div className="realtime-vector-content">{vectorSearch.error ? <div className="inline-error">{vectorSearch.error}</div> : vectorSearch.groups.length > 0 ? <div className="realtime-vector-matches">{vectorSearch.groups.map((group, index) => <div key={`${group.speakerId}-${index}`}><code>{group.speakerId || "未提供 Speaker ID"}</code><b>分数 {group.score.toFixed(4)}</b></div>)}</div> : <p className="empty-copy">本次搜索没有候选人。</p>}</div>
-        </details>}
-        {speakerFilter && <section className="panel realtime-speaker-filter" aria-label="说话人过滤结果">
-          <header><span>说话人过滤</span><b className={`filter-status filter-status-${speakerFilter.status}`}>{speakerFilter.status === "matched" ? "已放行" : speakerFilter.status === "rejected" ? "已拒绝" : "过滤失败"}</b></header>
-          <div className="realtime-filter-result">
-            {speakerFilter.status === "matched" ? <><code>{speakerFilter.speakerId ?? "未提供 Speaker ID"}</code><strong>分数 {speakerFilter.score?.toFixed(4) ?? "—"}</strong></> : <strong>{speakerFilter.reason ?? speakerFilter.error}</strong>}
-            <small>音频 {speakerFilter.audioStartMs ?? "—"}–{speakerFilter.audioEndMs ?? "—"} ms</small>
+      {(ahaEnabled || workflowKind === "transcription") && (
+        <section className="latency-grid transcription-only" aria-label="AHA 处理状态">
+          <div className="metric-card">
+            <span>VAD 处理位置</span>
+            <strong data-waiting={vadProgress ? undefined : true}>
+              {vadProgress
+                ? `${vadProgress.final ? "100% · " : "处理中 · "}${displayMs(vadProgress.processedAudioMs, "等待进度")}`
+                : workflowDesktop
+                  ? "—"
+                  : "等待进度"}
+            </strong>
           </div>
-        </section>}
-      </div>}
+          <div className="metric-card">
+            <span>最终聚类状态</span>
+            <strong data-waiting={finalCluster ? undefined : true}>
+              {finalCluster
+                ? finalCluster.status === "completed"
+                  ? `完成 r${finalCluster.revision} · ${finalCluster.assignments} 个片段`
+                  : `失败 r${finalCluster.revision}`
+                : workflowDesktop
+                  ? "—"
+                  : "等待最终快照"}
+            </strong>
+          </div>
+        </section>
+      )}
 
-      {streamSummaries.length > 0 && <section className="panel stream-event-summaries" aria-label="流式事件摘要">
-        <details><summary><span>流式事件摘要</span><small>高频事件已汇总 · {streamSummaries.length} 项</small><i aria-hidden="true">⌄</i></summary>
-        <div>{streamSummaries.map((summary) => <article key={summary.key}>
-          <code>{summary.type}</code>
-          <b className={`stream-event-status stream-event-status-${summary.status}`}>{summary.status === "completed" ? "完成" : "流式中"}</b>
-          <small>{summary.time} · ×{summary.count}</small>
-          <span>{summary.detail}</span>
-        </article>)}</div></details>
-      </section>}
+      {(vectorSearch || speakerFilter) && (
+        <div className="realtime-diagnostics-grid">
+          {vectorSearch && (
+            <details
+              className="panel realtime-vector-results"
+              aria-label="人物搜索结果"
+              open={vectorResultsOpen}
+              onToggle={(event) => setVectorResultsOpen(event.currentTarget.open)}
+            >
+              <summary>
+                <span>人物搜索结果</span>
+                <small>{vectorSearch.error ? "检索失败" : `${vectorSearch.groups.length} 个候选人`}</small>
+                <i aria-hidden="true">⌄</i>
+              </summary>
+              <div className="realtime-vector-content">
+                {vectorSearch.error ? (
+                  <div className="inline-error">{vectorSearch.error}</div>
+                ) : vectorSearch.groups.length > 0 ? (
+                  <div className="realtime-vector-matches">
+                    {vectorSearch.groups.map((group, index) => (
+                      <div key={`${group.speakerId}-${index}`}>
+                        <code>{group.speakerId || "未提供 Speaker ID"}</code>
+                        <b>分数 {group.score.toFixed(4)}</b>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="empty-copy">本次搜索没有候选人。</p>
+                )}
+              </div>
+            </details>
+          )}
+          {speakerFilter && (
+            <section className="panel realtime-speaker-filter" aria-label="说话人过滤结果">
+              <header>
+                <span>说话人过滤</span>
+                <b className={`filter-status filter-status-${speakerFilter.status}`}>
+                  {speakerFilter.status === "matched" ? "已放行" : speakerFilter.status === "rejected" ? "已拒绝" : "过滤失败"}
+                </b>
+              </header>
+              <div className="realtime-filter-result">
+                {speakerFilter.status === "matched" ? (
+                  <>
+                    <code>{speakerFilter.speakerId ?? "未提供 Speaker ID"}</code>
+                    <strong>分数 {speakerFilter.score?.toFixed(4) ?? "—"}</strong>
+                  </>
+                ) : (
+                  <strong>{speakerFilter.reason ?? speakerFilter.error}</strong>
+                )}
+                <small>
+                  音频 {speakerFilter.audioStartMs ?? "—"}–{speakerFilter.audioEndMs ?? "—"} ms
+                </small>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
 
-      <details className="panel event-log"><summary>协议事件 <span>{eventTotal}</span></summary><div>{events.map((event) => <div className="event-row" key={event.id}><time>{event.time}</time><code>{event.type}</code>{event.count > 1 && <b>×{event.count}</b>}<span>{event.detail}</span></div>)}</div></details>
+      {streamSummaries.length > 0 && (
+        <section className="panel stream-event-summaries" aria-label="流式事件摘要">
+          <details>
+            <summary>
+              <span>流式事件摘要</span>
+              <small>高频事件已汇总 · {streamSummaries.length} 项</small>
+              <i aria-hidden="true">⌄</i>
+            </summary>
+            <div>
+              {streamSummaries.map((summary) => (
+                <article key={summary.key}>
+                  <code>{summary.type}</code>
+                  <b className={`stream-event-status stream-event-status-${summary.status}`}>
+                    {summary.status === "completed" ? "完成" : "流式中"}
+                  </b>
+                  <small>
+                    {summary.time} · ×{summary.count}
+                  </small>
+                  <span>{summary.detail}</span>
+                </article>
+              ))}
+            </div>
+          </details>
+        </section>
+      )}
+
+      <details className="panel event-log">
+        <summary>
+          协议事件 <span>{eventTotal}</span>
+        </summary>
+        <div>
+          {events.map((event) => (
+            <div className="event-row" key={event.id}>
+              <time>{event.time}</time>
+              <code>{event.type}</code>
+              {event.count > 1 && <b>×{event.count}</b>}
+              <span>{event.detail}</span>
+            </div>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

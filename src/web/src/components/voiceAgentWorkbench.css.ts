@@ -29,16 +29,9 @@ globalStyle(".agent-save-status.save-dirty i, .agent-save-status.save-saving i",
 globalStyle(".agent-save-bar button", { minHeight: 32, padding: 0, flexShrink: 0, color: vars.color.text, fontSize: 12 });
 globalStyle(".agent-stage", { minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" });
 globalStyle(".agent-toolbar", { display: "flex", alignItems: "center", gap: 16, minHeight: 72, flexShrink: 0, padding: "16px 24px" });
-globalStyle(".agent-toolbar > .icon-button", { width: 24, height: 32, flexShrink: 0 });
-globalStyle(".agent-toolbar .builder-detail-navigation", { display: "flex", gap: 24, padding: 0, border: 0 });
-globalStyle(".agent-toolbar .builder-detail-navigation a", { display: "flex", justifyContent: "center", minWidth: 40, minHeight: 40, padding: 0, fontSize: 14, fontWeight: 400, borderRadius: 0, borderBottom: "2px solid transparent", background: "transparent" });
-globalStyle(".agent-toolbar .builder-detail-navigation a.active", { color: vars.color.text, borderBottomColor: vars.color.accent, fontWeight: 500 });
 globalStyle(".agent-canvas-summary", { flexShrink: 0, minHeight: 28, margin: 0, padding: "0 24px", color: vars.color.textMuted, fontSize: 11 });
 globalStyle(".agent-stage .audio-canvas", { flex: 1, minHeight: 440, height: "auto", border: 0, borderRadius: 0, background: vars.color.canvas, "@media": { [desktop]: { minHeight: 0 } } });
 globalStyle(".agent-stage .workflow-detail-content", { flex: 1, minHeight: 0, border: 0, borderRadius: 0, background: vars.color.canvas, padding: 24 });
-globalStyle(".agent-workbench .react-flow__controls", { display: "flex", flexDirection: "row", gap: 4, margin: 24, padding: 4, border: 0, borderRadius: vars.radius.sm, background: vars.color.surface, boxShadow: "none" });
-globalStyle(".agent-workbench .react-flow__controls-button", { width: 32, height: 32, padding: 8, border: 0, background: "transparent" });
-globalStyle(".agent-workbench .react-flow__controls-button:hover", { background: vars.color.hover });
 globalStyle(".agent-workbench .audio-inspector", { display: "flex", flexDirection: "column", maxHeight: "90%", boxShadow: "none" });
 globalStyle(".agent-workbench .audio-inspector > header", { flexShrink: 0 });
 globalStyle(".agent-workbench .audio-inspector-body", { flex: 1, minHeight: 0, maxHeight: "none" });
@@ -52,8 +45,6 @@ globalStyle(".agent-canvas-summary", { padding: 0, minHeight: 0, fontSize: 12 })
 globalStyle(".agent-node-library", { marginTop: 28 });
 globalStyle(".agent-node-library h2", { fontSize: 16, fontWeight: 500, margin: 0 });
 globalStyle(".agent-node-library p", { fontSize: 11, margin: "8px 0 16px" });
-globalStyle(".agent-node-library button", { display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 36, padding: 0, border: 0, borderRadius: 0, background: "transparent", color: vars.color.text, fontSize: 13, fontWeight: 400, textAlign: "left" });
-globalStyle('.agent-node-library button:hover, .agent-node-library button[aria-pressed="true"]', { color: vars.color.text, background: vars.color.hover });
 globalStyle(".agent-node-glyph", { display: "block", flex: "0 0 22px", width: 22, height: 22, background: vars.color.text, maskRepeat: "no-repeat", maskPosition: "center" });
 globalStyle(".agent-node-glyph-small", { flexBasis: 17.6, width: 17.6, height: 17.6 });
 globalStyle(".agent-type-legend", { display: "flex", gap: 24, alignItems: "center", flexShrink: 0, minHeight: 40, padding: "0 16px", flexWrap: "wrap" });
@@ -84,19 +75,8 @@ globalStyle(".agent-workbench > .audio-inspector", { borderLeft: `1px solid ${va
 globalStyle(".agent-workbench > .audio-inspector > header", { display: "flex", alignItems: "center", gap: 8, height: 72, minHeight: 72, padding: "0 12px 0 16px", border: 0 });
 globalStyle(".agent-workbench .audio-inspector > header h2", { fontSize: 16, fontWeight: 500, margin: 0, flexShrink: 0 });
 globalStyle(".agent-workbench .audio-inspector > header code", { fontSize: 10, color: vars.color.textMuted, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
-globalStyle(".agent-inspector-close", { display: "grid", placeItems: "center", width: 28, height: 28, padding: 0, flexShrink: 0 });
-globalStyle(".agent-inspector-close > span", { display: "block", width: 28, height: 28, background: vars.color.textMuted, maskImage: "url('/figma-sync/agent-build-img2.svg')", maskRepeat: "no-repeat" });
-globalStyle(".agent-inspector-tabs", { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 });
-globalStyle(".agent-inspector-tab-list", { display: "flex", flexShrink: 0, alignItems: "stretch", gap: 20, height: 36, padding: "0 16px" });
-globalStyle(".agent-inspector-tab-list button", { border: 0, borderBottom: "1px solid transparent", borderRadius: 0, padding: "0 0 8px", background: "transparent", color: vars.color.textMuted, fontSize: 12, fontWeight: 400 });
-globalStyle('.agent-inspector-tab-list button[data-state="active"]', { borderBottomColor: vars.color.accent, color: vars.color.text, fontWeight: 500 });
 globalStyle(".agent-workbench .audio-inspector-body", { padding: "12px 16px 24px", overflowY: "auto", overscrollBehavior: "contain" });
-globalStyle(".agent-workbench .audio-inspector-body label", { fontSize: 12, fontWeight: 400 });
-globalStyle(".agent-workbench .audio-inspector-body label > span", { fontSize: 12, color: vars.color.textMuted });
-globalStyle(".agent-workbench .audio-inspector-body input:not([type=checkbox]), .agent-workbench .audio-inspector-body select", { minHeight: 30, height: 30, padding: "4px 8px", fontSize: 13, borderRadius: 3, borderColor: vars.color.line, background: "transparent", fontWeight: 400 });
-globalStyle(".agent-workbench .audio-inspector-body textarea", { minHeight: 132, padding: 8, borderRadius: 3, borderColor: vars.color.line, background: "transparent", fontSize: 13, fontWeight: 400 });
 globalStyle(".agent-workbench .audio-inspector-body .agent-node-fields", { gap: 20 });
-globalStyle(".agent-workbench .audio-inspector-body .secondary-button", { minHeight: 30, padding: "4px 8px", fontWeight: 400 });
 globalStyle(".agent-workbench .engine-model-picker-controls, .agent-workbench .tag-editor", { flexWrap: "wrap" });
 globalStyle(".agent-boundary-copy", { fontSize: 12, lineHeight: "20px", color: vars.color.textMuted });
 globalStyle(".agent-inspector-ports h3", { fontSize: 12, color: vars.color.textMuted, fontWeight: 500, margin: "12px 0" });
@@ -105,30 +85,8 @@ globalStyle(".agent-inspector-ports li", { display: "flex", alignItems: "center"
 globalStyle(".agent-inspector-ports li > div", { display: "flex", flexDirection: "column", fontSize: 13, gap: 2 });
 globalStyle(".agent-inspector-ports li small", { color: vars.color.textMuted, fontSize: 12 });
 
-globalStyle(".agent-workbench .audio-inspector-body .agent-node-fields", { gap: 8, alignContent: "start" });
-globalStyle(".agent-workbench .audio-inspector-body label", { marginTop: 0 });
-globalStyle(".agent-workbench .audio-inspector-body .agent-node-fields > label:has(> select)", { gridTemplateColumns: "76px minmax(0, 1fr)", alignItems: "center", gap: 8, minHeight: 36 });
-globalStyle(".agent-workbench .audio-inspector-body .agent-node-fields > label > small", { gridColumn: "1 / -1" });
-globalStyle(".agent-response-fields > .engine-model-picker", { order: 1, display: "grid", gridTemplateColumns: "76px minmax(0, 1fr)", gap: 8, alignItems: "center" });
-globalStyle(".agent-response-fields .engine-model-picker > label", { fontSize: 11, color: vars.color.textMuted, marginTop: 0 });
-globalStyle(".agent-response-fields .engine-model-picker-controls", { display: "contents" });
-globalStyle(".agent-response-fields .engine-model-input-shell", { gridColumn: 2, gridRow: 1, minWidth: 0 });
-globalStyle(".agent-response-fields .engine-model-picker-controls > button", { gridColumn: 2, justifySelf: "end", border: 0, padding: 0, minHeight: 24, fontSize: 12, background: "transparent" });
-globalStyle(".agent-response-fields .engine-model-picker > small", { gridColumn: "1 / -1", fontSize: 11 });
-globalStyle(".agent-response-fields > .engine-detail-link", { order: 2, justifySelf: "start", minHeight: 24, textAlign: "left", marginLeft: 84, fontSize: 12, fontWeight: 400 });
-globalStyle(".agent-response-fields > label.full-span", { order: 3, gridTemplateColumns: "76px minmax(0, 1fr)", alignItems: "start", gap: "8px", marginTop: 8 });
-globalStyle(".agent-response-fields > label.full-span > span", { fontSize: 11, alignSelf: "center" });
-globalStyle(".agent-response-fields > label.full-span .tag-editor", { display: "flex", flexDirection: "column", alignItems: "stretch", gap: 6 });
-globalStyle(".agent-response-fields > label.full-span .tag-editor button", { alignSelf: "start", minHeight: 24, border: 0, padding: 0, background: "transparent", fontSize: 12 });
-globalStyle(".agent-response-fields > label:has(textarea)", { order: 4, marginTop: 12 });
 globalStyle(".agent-workbench .builder-workflow-title .status-chip", { fontWeight: 400 });
 
-globalStyle(".agent-response-fields > .agent-model-fields", { display: "grid", gridTemplateColumns: "76px minmax(0, 1fr)", alignItems: "center", gap: "6px 8px", order: 1 });
-globalStyle(".agent-model-fields .engine-model-picker, .agent-model-fields .engine-model-picker-controls", { display: "contents" });
-globalStyle(".agent-model-fields .engine-model-picker > label", { gridColumn: 1, gridRow: 1, fontSize: 12, color: vars.color.textMuted });
-globalStyle(".agent-model-fields .engine-model-picker-controls > button", { gridRow: 2, gridColumn: 2, justifySelf: "end" });
-globalStyle(".agent-model-fields > .engine-detail-link", { gridRow: 2, gridColumn: 2, justifySelf: "start", minHeight: 24, fontWeight: 400, fontSize: 12 });
-globalStyle(".agent-model-fields .engine-model-picker > small", { gridColumn: "1 / -1", gridRow: 3 });
 globalStyle(".agent-response-fields > .agent-response-note", { order: 5, color: vars.color.textMuted, fontSize: 12, lineHeight: "20px", margin: "4px 0 0" });
 
 const desktopBuild = ".desktop-build-page.agent-workspace";
@@ -142,20 +100,20 @@ globalStyle(desktopBuild + " .agent-workbench > .workbench-sidebar::after, " + d
 });
 globalStyle(desktopBuild + " .workbench-sidebar::after", { right: 0 });
 globalStyle(desktopBuild + " .audio-inspector::before", { left: 0 });
-globalStyle(desktopBuild + " .agent-stage .audio-canvas, " + desktopBuild + " .agent-workbench .workbench-sidebar-footer, " + desktopBuild + " .agent-workbench .react-flow__controls", {
-  background: vars.color.surfaceMuted,
-});
 globalStyle(desktopBuild + " .agent-sidebar-content", { paddingTop: 76 });
 globalStyle(desktopBuild + " .agent-node-library", { marginTop: 0 });
 globalStyle(desktopBuild + " .agent-node-library h2", { fontSize: 18 });
 globalStyle(desktopBuild + " .agent-node-library p", { fontSize: 12 });
-globalStyle(desktopBuild + " .agent-node-library button", { fontSize: 15, borderRadius: vars.radius.sm });
-globalStyle(desktopBuild + ' .agent-node-library button[aria-pressed="true"]', { background: vars.color.selected });
 globalStyle(desktopBuild + " .agent-toolbar", { paddingInline: 24 });
 globalStyle(desktopBuild + " .agent-toolbar h2", { margin: 0, fontSize: 16, fontWeight: 500 });
 globalStyle(desktopBuild + " .agent-fit-view", { marginLeft: "auto", paddingInline: 12, minHeight: 36, display: "inline-flex", alignItems: "center", gap: 12, color: vars.color.text, fontSize: 13, fontWeight: 500, whiteSpace: "nowrap" });
 globalStyle(desktopBuild + " .agent-type-legend", { position: "absolute", bottom: 12, left: 0, right: 168, paddingInline: 24, pointerEvents: "none", zIndex: 5 });
 globalStyle(desktopBuild + " .agent-type-legend > span", { fontSize: 12 });
-globalStyle(desktopBuild + " .agent-workbench .react-flow__controls", { margin: "0 24px 12px 0" });
 globalStyle(desktopBuild + " .agent-graph-node:not(.state-invalid)", { borderColor: vars.color.line });
 globalStyle(desktopBuild + " .agent-graph-node.selected:not(.state-invalid)", { borderColor: vars.color.focus, background: vars.color.selected, boxShadow: "none" });
+globalStyle(".agent-node-library .mi-button", { width: "100%", justifyContent: "flex-start", paddingInline: vars.space.x2 });
+globalStyle(".agent-node-library .mi-button[data-selected]", { fontWeight: vars.weight.heading });
+globalStyle(".agent-response-fields > .agent-model-fields", { display: "grid", gap: vars.space.x2, minWidth: 0 });
+globalStyle(".agent-model-fields .engine-model-picker", { gridRow: 1 });
+globalStyle(".agent-model-fields .engine-detail-link", { justifySelf: "start" });
+globalStyle(".agent-node-fields, .agent-node-fields > *", { minWidth: 0 });

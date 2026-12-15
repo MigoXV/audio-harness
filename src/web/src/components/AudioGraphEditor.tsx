@@ -1,7 +1,6 @@
+import { Button, CardGrid, ConfirmDialog, Dialog, Group, IconButton, Popover, ResourceCard, ScrollArea, SearchInput, TextField, Toast, Toolbar, Tooltip } from "@eacsu/mina-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import * as Dialog from "@radix-ui/react-dialog";
-import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import {
   addEdge,
   applyEdgeChanges,
@@ -20,6 +19,8 @@ import {
   type NodeChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+
+import { ChoiceField } from "./ChoiceField";
 
 import type {
   AudioNode,
@@ -115,12 +116,11 @@ function AudioGraphEditorInner({
   const [pendingTemplate, setPendingTemplate] = useState<AudioGraphTemplateId | null>(null);
   const usesMeetingSystemDefaults = pendingTemplate === "meeting_complete" || pendingTemplate === "meeting_system_diarization";
   const [templatesOpen, setTemplatesOpen] = useState(false);
-  const templateTrigger = useRef<HTMLButtonElement>(null);
-  const confirmingTemplate = useRef(false);
+  const [templateTrigger, setTemplateTrigger] = useState<HTMLButtonElement | null>(null);
   const [outputDialogOpen, setOutputDialogOpen] = useState(false);
   const [outputName, setOutputName] = useState("");
   const [outputSource, setOutputSource] = useState("");
-  const addOutputButton = useRef<HTMLButtonElement>(null);
+  const [addOutputButton, setAddOutputButton] = useState<HTMLButtonElement | null>(null);
   const [nodeSearch, setNodeSearch] = useState("");
   const nodeSearchInput = useRef<HTMLInputElement>(null);
   const [nodePickerOpen, setNodePickerOpen] = useState(false);
@@ -128,7 +128,6 @@ function AudioGraphEditorInner({
   const returnToKind = useRef<string | null>(null);
   const catalogButtons = useRef(new Map<string, HTMLButtonElement>());
   const pickerTrigger = useRef<HTMLButtonElement>(null);
-  const restorePickerFocus = useRef(true);
   const canvas = useRef<HTMLElement>(null);
   const usableCanvas = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -137,7 +136,6 @@ function AudioGraphEditorInner({
   useLayoutEffect(() => () => { layoutRequest.current += 1; }, [document]);
   const toggleNodePicker = useCallback((open: boolean) => {
     if (open) {
-      restorePickerFocus.current = true;
       returnToKind.current = null;
       setNodeSearch("");
     }
@@ -151,7 +149,7 @@ function AudioGraphEditorInner({
   useEffect(() => {
     const searchShortcut = (event: KeyboardEvent) => {
       const target = event.target;
-      if (nodeDraft || event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))) return;
+      if (nodeDraft || window.document.querySelector('[role="alertdialog"], [role="dialog"]:not(.mi-popover), [role="listbox"]') || event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))) return;
       event.preventDefault();
       if (desktopLayout) {
         if (nodePickerOpen) nodeSearchInput.current?.focus({ preventScroll: true });
@@ -165,6 +163,15 @@ function AudioGraphEditorInner({
     window.addEventListener("keydown", searchShortcut);
     return () => window.removeEventListener("keydown", searchShortcut);
   }, [desktopLayout, nodeDraft, nodePickerOpen, onSidebarOpenChange, toggleNodePicker]);
+  useEffect(() => {
+    if (!nodePickerOpen || !desktopLayout) return;
+    const frame = requestAnimationFrame(() => {
+      const button = returnToKind.current && catalogButtons.current.get(returnToKind.current);
+      (button || nodeSearchInput.current)?.focus({ preventScroll: true });
+      returnToKind.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [nodePickerOpen, desktopLayout]);
   const nodesInitialized = useNodesInitialized();
   const { fitView, getEdges, getInternalNode, getNodes, getNodesBounds, screenToFlowPosition, setViewport, viewportInitialized, zoomIn, zoomOut } = useReactFlow<GraphNode, GraphEdge>();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -259,12 +266,11 @@ function AudioGraphEditorInner({
   const selectedGraphNode = flowNodes.find((node) => node.id === selectedId) ?? initialNodes.find((node) => node.id === selectedId);
   const inspectorOpen = selectedGraphNode != null;
   useEffect(() => {
-    if (desktopLayout) return;
-    const frame = window.requestAnimationFrame(() => {
-      void fitView({ padding: .12, minZoom: .15, maxZoom: 1 });
-    });
+    // 切换工作台布局时按新的可用空间取景，保留打开检查器时的手动缩放。
+    if (desktopLayout && !checkedInitialLayout.current) return;
+    const frame = window.requestAnimationFrame(() => fitCanvas());
     return () => window.cancelAnimationFrame(frame);
-  }, [desktopLayout, fitView, inspectorOpen, sidebarOpen]);
+  }, [desktopLayout, fitCanvas, sidebarOpen]);
   const arrangeGraph = useCallback(async () => {
     const request = ++layoutRequest.current;
     try {
@@ -420,9 +426,9 @@ function AudioGraphEditorInner({
       if (event.key !== "Backspace" && event.key !== "Delete") return;
       if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (!(target instanceof Element) || target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false']), .nokey")) return;
+      if (!(target instanceof Element) || target.closest("input, textarea, select, [role=combobox], [contenteditable]:not([contenteditable='false']), .nokey")) return;
       if (target !== window.document.body && !canvas.current?.contains(target) && !target.closest(".workflow-builder > .workflow-inspector")) return;
-      if (window.document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
+      if (window.document.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]')) return;
 
       const nodes = getNodes().filter((node) => node.selected).map((node) => node.id);
       const edges = getEdges().filter((edge) => edge.selected).map((edge) => edge.id);
@@ -443,7 +449,6 @@ function AudioGraphEditorInner({
     const draft = createWorkflowNodeDraft(kind);
     if (!draft) return;
     if (desktopLayout) {
-      restorePickerFocus.current = false;
       setNodePickerOpen(false);
     }
     setNodeDraft(draft);
@@ -455,7 +460,6 @@ function AudioGraphEditorInner({
     setNodeDraft(null);
     if (desktopLayout) {
       returnToKind.current = kind;
-      restorePickerFocus.current = true;
       setNodePickerOpen(true);
     } else {
       window.requestAnimationFrame(() => (catalogButtons.current.get(kind) ?? nodeSearchInput.current)?.focus());
@@ -515,7 +519,6 @@ function AudioGraphEditorInner({
   };
 
   const chooseTemplate = (template: AudioGraphTemplateId) => {
-    confirmingTemplate.current = true;
     setTemplatesOpen(false);
     setPendingTemplate(template);
   };
@@ -553,37 +556,50 @@ function AudioGraphEditorInner({
     : node) : flowNodes, [desktopLayout, flowNodes, selectedId]);
 
   const templatesDialog = (
-    <Dialog.Root open={templatesOpen} onOpenChange={(open) => {
-      if (open && nodePickerOpen) {
-        restorePickerFocus.current = false;
-        toggleNodePicker(false);
-      }
-      setTemplatesOpen(open);
-    }}>
-      <Dialog.Trigger ref={templateTrigger} className={desktopLayout ? "text-button" : "workflow-template-trigger"} aria-label="快速模板">
-        <WorkflowUiIcon name="template" />模板
-      </Dialog.Trigger>
-      <Dialog.Portal><Dialog.Overlay className="drawer-backdrop" />
-        <Dialog.Content className="confirm-dialog workflow-template-dialog" onCloseAutoFocus={(event) => {
-          if (confirmingTemplate.current) event.preventDefault();
-        }}>
-          <header><Dialog.Title>快速模板</Dialog.Title><Dialog.Close className="icon-button" aria-label="关闭快速模板">×</Dialog.Close></header>
-          <Dialog.Description>选择处理链，确认后替换当前草稿。</Dialog.Description>
-          <div className="audio-catalog-content">
-            {audioGraphTemplates.map(({ id, name, description }) => <button className="workflow-template-option" type="button" key={id} aria-label={name} aria-describedby={`workflow-template-${id}`} onClick={() => chooseTemplate(id)}>
-              <WorkflowUiIcon name="template" />
-              <strong>{name}</strong><small id={`workflow-template-${id}`}>{description}</small>
-            </button>)}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <>
+      <Button
+        ref={setTemplateTrigger}
+        variant="ghost"
+        aria-label="快速模板"
+        onClick={() => {
+          toggleNodePicker(false);
+          setTemplatesOpen(true);
+        }}
+      >
+        <WorkflowUiIcon name="template" />
+        模板
+      </Button>
+      <Dialog
+        open={templatesOpen}
+        returnFocusTo={templateTrigger}
+        onOpenChange={setTemplatesOpen}
+        title="快速模板"
+        closeLabel="关闭快速模板"
+        description="选择处理链，确认后替换当前草稿。"
+      >
+        <CardGrid columns={1} gap={8}>
+          {audioGraphTemplates.map(({ id, name, description }) => (
+            <ResourceCard
+              key={id}
+              title={name}
+              leading={<WorkflowUiIcon name="template" />}
+              description={description}
+              onClick={() => chooseTemplate(id)}
+            />
+          ))}
+        </CardGrid>
+      </Dialog>
+    </>
   );
-  const search = <label className="workflow-library-search">
-    <span className="sr-only">搜索节点</span><WorkflowUiIcon name="search" />
-    <input aria-label="搜索节点" ref={nodeSearchInput} value={nodeSearch} onChange={(event) => setNodeSearch(event.target.value)} placeholder="搜索节点" />
-    {!desktopLayout && <kbd>/</kbd>}
-  </label>;
+  const search = (
+    <SearchInput
+      aria-label="搜索节点"
+      ref={nodeSearchInput}
+      value={nodeSearch}
+      onChange={(event) => setNodeSearch(event.target.value)}
+      placeholder="搜索节点"
+    />
+  );
   const query = nodeSearch.trim().toLowerCase();
   const catalog = [
     { kind: "input", name: "PCM 输入", boundaryId: "$input" },
@@ -591,30 +607,82 @@ function AudioGraphEditorInner({
     { kind: "output", name: "命名出口", boundaryId: "$outputs" },
   ].map((entry) => ({ ...entry, presentation: workflowNodePresentation(entry.kind, entry.name) }))
     .filter((entry) => [entry.name, entry.kind, entry.presentation.title].some((name) => name.toLowerCase().includes(query)));
-  const catalogGroups = <div className="workflow-library-scroll">
-    {["输入与前处理", "转写与轮次", "说话人与声纹", "其他节点", "输出"].map((group) => {
-      const entries = catalog.filter((entry) => entry.presentation.group === group);
-      if (!entries.length) return null;
-      return <section key={group}><h3>{group}</h3><div className="workflow-library-options">
-        {entries.map(({ kind, name, boundaryId, presentation }) => <button type="button" key={kind} title={boundaryId ? undefined : name} ref={(button) => {
-          if (button) catalogButtons.current.set(kind, button);
-          else catalogButtons.current.delete(kind);
-        }} onClick={() => {
-          if (boundaryId) {
-            fitCanvas(.5, 0, [boundaryId]);
-            if (desktopLayout) toggleNodePicker(false);
-          } else beginNodeSetup(kind);
-        }}><WorkflowNodeIcon icon={presentation.icon} small /><span>{presentation.title}</span></button>)}
-      </div></section>;
-    })}
-    {!catalog.length && <p role="status">没有匹配的节点</p>}
-  </div>;
-  const zoomControls = <>
-    <button type="button" aria-label="缩小画布" onClick={() => void zoomOut()}>−</button><span>{Math.round(zoom * 100)}%</span>
-    <button type="button" aria-label="放大画布" onClick={() => void zoomIn()}>＋</button>
-    {!desktopLayout && <button type="button" aria-label="适配画布" onClick={() => fitCanvas()}>⛶</button>}
-    <button type="button" aria-label="自动排列" title="自动排列" onClick={() => void arrangeGraph()}>↔</button>
-  </>;
+  const catalogGroups = (
+    <ScrollArea label="节点目录" className="workflow-library-scroll">
+      {["输入与前处理", "转写与轮次", "说话人与声纹", "其他节点", "输出"].map((group) => {
+        const entries = catalog.filter((entry) => entry.presentation.group === group);
+        if (!entries.length) return null;
+        return (
+          <Group title={group} key={group}>
+            <div className="workflow-library-options">
+              {entries.map(({ kind, name, boundaryId, presentation }) => (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  key={kind}
+                  title={boundaryId ? undefined : name}
+                  ref={(button) => {
+                    if (button) catalogButtons.current.set(kind, button);
+                    else catalogButtons.current.delete(kind);
+                  }}
+                  onClick={() => {
+                    if (boundaryId) {
+                      fitCanvas(0.5, 0, [boundaryId]);
+                      if (desktopLayout) toggleNodePicker(false);
+                      else if (isCompactWorkbench()) onSidebarOpenChange(false);
+                    } else beginNodeSetup(kind);
+                  }}
+                >
+                  <WorkflowNodeIcon icon={presentation.icon} small />
+                  <span>{presentation.title}</span>
+                </Button>
+              ))}
+            </div>
+          </Group>
+        );
+      })}
+      {!catalog.length && <p role="status">没有匹配的节点</p>}
+    </ScrollArea>
+  );
+  const zoomControls = (
+    <Toolbar label="画布缩放与排列">
+      <Tooltip
+        content="缩小画布"
+        trigger={
+          <IconButton type="button" label="缩小画布" onClick={() => void zoomOut()}>
+            −
+          </IconButton>
+        }
+      />
+      <span>{Math.round(zoom * 100)}%</span>
+      <Tooltip
+        content="放大画布"
+        trigger={
+          <IconButton type="button" label="放大画布" onClick={() => void zoomIn()}>
+            ＋
+          </IconButton>
+        }
+      />
+      {!desktopLayout && (
+        <Tooltip
+          content="适配画布"
+          trigger={
+            <IconButton type="button" label="适配画布" onClick={() => fitCanvas()}>
+              <WorkflowUiIcon name="fit-view" />
+            </IconButton>
+          }
+        />
+      )}
+      <Tooltip
+        content="自动排列"
+        trigger={
+          <IconButton type="button" label="自动排列" onClick={() => void arrangeGraph()}>
+            ↔
+          </IconButton>
+        }
+      />
+    </Toolbar>
+  );
 
   const draftSpec = nodeDraft && specs.get(nodeDraft.kind);
   const nodeSetup = nodeDraft && draftSpec && <WorkflowNodeSetup
@@ -622,8 +690,15 @@ function AudioGraphEditorInner({
     desktop={desktopLayout} onBack={returnToNodePicker} onClose={closeNodeSetup} onAdd={addNode}
   />;
 
-  return <Dialog.Root modal={false} open={desktopLayout && nodePickerOpen} onOpenChange={toggleNodePicker}>
-    <div className={["audio-builder", "workflow-builder", sidebarOpen ? "palette-open" : "palette-closed", inspectorOpen ? "inspector-open" : ""].join(" ")}>
+  return (
+    <div
+      className={[
+        "audio-builder",
+        "workflow-builder",
+        sidebarOpen ? "palette-open" : "palette-closed",
+        inspectorOpen ? "inspector-open" : "",
+      ].join(" ")}
+    >
       {!desktopLayout && (
         <WorkbenchSidebar
           open={sidebarOpen}
@@ -633,10 +708,20 @@ function AudioGraphEditorInner({
           ariaLabel="工作流侧栏"
           content={sidebarContent}
           footer={sidebarFooter}
-          onOpenChange={(open) => { if (open && isCompactWorkbench()) { setSelectedId(null); focusSidebar(); } onSidebarOpenChange(open); }}
+          onOpenChange={(open) => {
+            if (open && isCompactWorkbench()) {
+              setSelectedId(null);
+              focusSidebar();
+            }
+            onSidebarOpenChange(open);
+          }}
         >
           <section className="workflow-node-library" aria-label="节点库">
-            <header><h2>节点库</h2><span>{nodeTypes.length + 2}</span>{templatesDialog}</header>
+            <header>
+              <h2>节点库</h2>
+              <span>{nodeTypes.length + 2}</span>
+              {templatesDialog}
+            </header>
             {search}
             {catalogGroups}
           </section>
@@ -645,171 +730,351 @@ function AudioGraphEditorInner({
 
       <section className="workflow-stage">
         <header className="workflow-toolbar">
-          {!desktopLayout && sidebarOpen && <button className="icon-button" aria-label="收起工作流侧栏" onClick={() => onSidebarOpenChange(false)}>‹</button>}
+          {!desktopLayout && !isCompactWorkbench() && sidebarOpen && (
+            <IconButton label="收起工作流侧栏" onClick={() => onSidebarOpenChange(false)}>
+              ‹
+            </IconButton>
+          )}
           {toolbarContent}
-          {desktopLayout && <div className="workflow-view-controls" role="group" aria-label="画布缩放与排列">{zoomControls}</div>}
+          {desktopLayout && <div className="workflow-view-controls">{zoomControls}</div>}
           <div className="workflow-toolbar-actions">
-            {desktopLayout ? <>
-              <button type="button" className="text-button workflow-fit-action" ref={fitButton} onClick={() => fitCanvas()}><WorkflowUiIcon name="fit-view" />适应视图</button>
-              <Dialog.Trigger asChild><button type="button" className="text-button workflow-add-action" ref={pickerTrigger} disabled={!!nodeDraft}><WorkflowUiIcon name="plus" />添加节点</button></Dialog.Trigger>
-              {templatesDialog}
-            </> : <>
-              <button type="button" className="text-button" ref={pickerTrigger} onClick={() => { onSidebarOpenChange(true); window.requestAnimationFrame(() => nodeSearchInput.current?.focus()); }}><WorkflowUiIcon name="plus" />添加节点</button>
-              <button type="button" className="text-button" onClick={() => fitCanvas()}><WorkflowUiIcon name="sliders" />完整画布</button>
-            </>}
-            <button ref={validateButton} type="button" className="text-button" disabled={validating || Boolean(validationBlockedReason)} title={validationBlockedReason} onClick={() => void onValidate()}><WorkflowUiIcon name="check" />{validating ? "校验中…" : "校验"}</button>
-            {!desktopLayout && <Link className="primary-button" to={testHref}>测试</Link>}
+            {desktopLayout ? (
+              <>
+                <Button variant="ghost" type="button" className="workflow-fit-action" ref={fitButton} onClick={() => fitCanvas()}>
+                  <WorkflowUiIcon name="fit-view" />
+                  适应视图
+                </Button>
+                <Popover
+                  label="添加节点"
+                  surface="solid"
+                  open={nodePickerOpen}
+                  onOpenChange={toggleNodePicker}
+                  trigger={
+                    <Button variant="ghost" ref={pickerTrigger} disabled={!!nodeDraft}>
+                      <WorkflowUiIcon name="plus" />
+                      添加节点
+                    </Button>
+                  }
+                >
+                  <div className="workflow-node-library">
+                    <div className="workflow-picker-header">
+                      {search}
+                      <IconButton label="关闭添加节点" onClick={() => toggleNodePicker(false)}>
+                        <WorkflowUiIcon name="picker-close" />
+                      </IconButton>
+                    </div>
+                    {catalogGroups}
+                  </div>
+                </Popover>
+                {templatesDialog}
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  ref={pickerTrigger}
+                  onClick={() => {
+                    onSidebarOpenChange(true);
+                    window.requestAnimationFrame(() => nodeSearchInput.current?.focus());
+                  }}
+                >
+                  <WorkflowUiIcon name="plus" />
+                  添加节点
+                </Button>
+                <Button variant="ghost" type="button" onClick={() => fitCanvas()}>
+                  <WorkflowUiIcon name="sliders" />
+                  完整画布
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              ref={validateButton}
+              type="button"
+              disabled={validating || Boolean(validationBlockedReason)}
+              title={validationBlockedReason}
+              onClick={() => void onValidate()}
+            >
+              <WorkflowUiIcon name="check" />
+              {validating ? "校验中…" : "校验"}
+            </Button>
+            {!desktopLayout && (
+              <Link className="mi-button mi-primary" to={testHref}>
+                测试
+              </Link>
+            )}
           </div>
         </header>
-        {!desktopLayout && <div className="workflow-chain-heading"><strong>主链路</strong><span>输入、检测、转写与输出</span></div>}
-        <section ref={canvas} className="audio-canvas panel workflow-canvas" aria-label="语音工作流画布" onKeyDownCapture={(event) => {
-          const target = event.target;
-          if (desktopLayout && !nodeDraft && (event.key === "Enter" || event.key === " ") && target instanceof HTMLElement
-            && target.matches(".react-flow__node") && target.dataset.id) {
-            event.preventDefault();
-            selectGraphNode(target.dataset.id);
-          }
-        }}>
-        {validationNotice && <div className="workflow-validation-notice">
-          <span role="status">{validationNotice}</span>
-          <button type="button" className="icon-button" aria-label="关闭校验提示" onClick={() => {
-            onDismissValidationNotice();
-            validateButton.current?.focus({ preventScroll: true });
-          }}><WorkflowUiIcon name="close" /></button>
-        </div>}
-        {connectionError && <div className="graph-toast">{connectionError}</div>}
-        <ReactFlow
-          nodes={inspectedNodes}
-          onMove={(_event, viewport) => setZoom(viewport.zoom)}
-          edges={focusedEdges}
-          nodeTypes={flowNodeTypes}
-          edgeTypes={flowEdgeTypes}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={connect}
-          onConnectStart={(_event, params) => setConnectingKind(portKind(params.nodeId ?? "", params.handleId, "out") ?? null)}
-          onConnectEnd={() => setConnectingKind(null)}
-          connectionLineType={ConnectionLineType.Bezier}
-          connectionLineStyle={{ stroke: portMeta(connectingKind ?? "").color, strokeWidth: desktopLayout ? portMeta(connectingKind ?? "").width : 1.5, strokeLinecap: "round" }}
-          isValidConnection={validConnection}
-          nodesConnectable={!nodeDraft}
-          nodesDraggable={!nodeDraft}
-          elementsSelectable={!nodeDraft}
-          onPaneClick={() => {
-            if (nodeDraft) return;
-            if (desktopLayout && nodePickerOpen) toggleNodePicker(false);
-            else { setSelectedId(null); setSelectedEdgeId(null); }
+        {!desktopLayout && (
+          <div className="workflow-chain-heading">
+            <strong>主链路</strong>
+            <span>输入、检测、转写与输出</span>
+          </div>
+        )}
+        <section
+          ref={canvas}
+          className="audio-canvas panel workflow-canvas"
+          aria-label="语音工作流画布"
+          onKeyDownCapture={(event) => {
+            const target = event.target;
+            if (
+              desktopLayout &&
+              !nodeDraft &&
+              (event.key === "Enter" || event.key === " ") &&
+              target instanceof HTMLElement &&
+              target.matches(".react-flow__node") &&
+              target.dataset.id
+            ) {
+              event.preventDefault();
+              selectGraphNode(target.dataset.id);
+            }
           }}
-          onNodeClick={(_event, node) => { if (!nodeDraft) selectGraphNode(node.id); }}
-          onEdgeClick={(_event, edge) => { if (!nodeDraft) { setSelectedId(null); setSelectedEdgeId(edge.id); } }}
-          onNodeDragStop={(_event, node) => {
-            if (node.id.startsWith("$")) return;
-            const nextNodes = flowNodes.map((item) => item.id === node.id ? { ...item, position: node.position } : item);
-            rerouteAfterRender(nextNodes, flowEdges);
-            onChange({ ...document, layout: { ...document.layout, [node.id]: node.position } });
-          }}
-          fitView={!desktopLayout}
-          fitViewOptions={{ padding: 0.18, minZoom: 0.15, maxZoom: 1 }}
-          minZoom={desktopLayout ? minimumZoom : .15}
-          maxZoom={1.6}
-          deleteKeyCode={null}
         >
-          {!desktopLayout && <Panel position="bottom-left" className="workflow-view-controls">{zoomControls}</Panel>}
-        </ReactFlow>
-        {desktopLayout && <div className="workflow-usable-canvas" ref={usableCanvas}>
-          <Dialog.Content className="workflow-node-picker workflow-node-library" aria-describedby={undefined}
-            onInteractOutside={(event) => event.preventDefault()}
-            onEscapeKeyDown={(event) => { event.preventDefault(); event.stopPropagation(); toggleNodePicker(false); }}
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              const button = returnToKind.current && catalogButtons.current.get(returnToKind.current);
-              (button || nodeSearchInput.current)?.focus({ preventScroll: true });
-              returnToKind.current = null;
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              if (restorePickerFocus.current) pickerTrigger.current?.focus({ preventScroll: true });
-            }}>
-            <Dialog.Title className="sr-only">添加节点</Dialog.Title>
-            <div className="workflow-picker-header">
-              {search}
-              <Dialog.Close className="icon-button workflow-picker-close" aria-label="关闭添加节点"><WorkflowUiIcon name="picker-close" /></Dialog.Close>
+          {validationNotice && (
+            <div className="workflow-validation-notice">
+              <span role="status">{validationNotice}</span>
+              <IconButton
+                type="button"
+                label="关闭校验提示"
+                onClick={() => {
+                  onDismissValidationNotice();
+                  validateButton.current?.focus({ preventScroll: true });
+                }}
+              >
+                <WorkflowUiIcon name="close" />
+              </IconButton>
             </div>
-            {catalogGroups}
-          </Dialog.Content>
-          {nodeSetup}
-        </div>}
+          )}
+          {connectionError && (
+            <Toast
+              open
+              title={connectionError}
+              tone="error"
+              onOpenChange={(open) => {
+                if (!open) setConnectionError(null);
+              }}
+            />
+          )}
+          <ReactFlow
+            nodes={inspectedNodes}
+            onMove={(_event, viewport) => setZoom(viewport.zoom)}
+            edges={focusedEdges}
+            nodeTypes={flowNodeTypes}
+            edgeTypes={flowEdgeTypes}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={connect}
+            onConnectStart={(_event, params) => setConnectingKind(portKind(params.nodeId ?? "", params.handleId, "out") ?? null)}
+            onConnectEnd={() => setConnectingKind(null)}
+            connectionLineType={ConnectionLineType.Bezier}
+            connectionLineStyle={{
+              stroke: portMeta(connectingKind ?? "").color,
+              strokeWidth: desktopLayout ? portMeta(connectingKind ?? "").width : 1.5,
+              strokeLinecap: "round",
+            }}
+            isValidConnection={validConnection}
+            nodesConnectable={!nodeDraft}
+            nodesDraggable={!nodeDraft}
+            elementsSelectable={!nodeDraft}
+            onPaneClick={() => {
+              if (nodeDraft) return;
+              if (desktopLayout && nodePickerOpen) toggleNodePicker(false);
+              else {
+                setSelectedId(null);
+                setSelectedEdgeId(null);
+              }
+            }}
+            onNodeClick={(_event, node) => {
+              if (!nodeDraft) selectGraphNode(node.id);
+            }}
+            onEdgeClick={(_event, edge) => {
+              if (!nodeDraft) {
+                setSelectedId(null);
+                setSelectedEdgeId(edge.id);
+              }
+            }}
+            onNodeDragStop={(_event, node) => {
+              if (node.id.startsWith("$")) return;
+              const nextNodes = flowNodes.map((item) => (item.id === node.id ? { ...item, position: node.position } : item));
+              rerouteAfterRender(nextNodes, flowEdges);
+              onChange({ ...document, layout: { ...document.layout, [node.id]: node.position } });
+            }}
+            fitView={!desktopLayout}
+            fitViewOptions={{ padding: 0.18, minZoom: 0.15, maxZoom: 1 }}
+            minZoom={desktopLayout ? minimumZoom : 0.15}
+            maxZoom={1.6}
+            deleteKeyCode={null}
+          >
+            {!desktopLayout && (
+              <Panel position="bottom-left" className="workflow-view-controls">
+                {zoomControls}
+              </Panel>
+            )}
+          </ReactFlow>
+          {desktopLayout && (
+            <div className="workflow-usable-canvas" ref={usableCanvas}>
+              {nodeSetup}
+            </div>
+          )}
         </section>
         <footer className="workflow-canvas-footer">
-          <div className="workflow-type-legend" aria-label="连线类型图例"><span>类型</span>{(Object.keys(WORKFLOW_PORT_FAMILIES) as WorkflowPortFamily[]).map((family) => <span key={family} style={{ color: WORKFLOW_PORT_FAMILIES[family].color }}><i style={desktopLayout ? { height: WORKFLOW_PORT_FAMILIES[family].width } : undefined} /><span>{WORKFLOW_PORT_FAMILIES[family].label}</span></span>)}</div>
+          <div className="workflow-type-legend" aria-label="连线类型图例">
+            <span>类型</span>
+            {(Object.keys(WORKFLOW_PORT_FAMILIES) as WorkflowPortFamily[]).map((family) => (
+              <span key={family} style={{ color: WORKFLOW_PORT_FAMILIES[family].color }}>
+                <i style={desktopLayout ? { height: WORKFLOW_PORT_FAMILIES[family].width } : undefined} />
+                <span>{WORKFLOW_PORT_FAMILIES[family].label}</span>
+              </span>
+            ))}
+          </div>
           {!desktopLayout && <p>当前显示 {flowNodes.length} 个节点。查看全部连接可使用「完整画布」。</p>}
         </footer>
       </section>
       {!desktopLayout && nodeSetup}
 
-      {selectedGraphNode && <WorkflowInspector
-        key={selectedGraphNode.id}
-        title={workflowNodePresentation(selectedGraphNode.data.kind, selectedGraphNode.data.subtitle).title}
-        icon={workflowNodePresentation(selectedGraphNode.data.kind, selectedGraphNode.data.subtitle).icon}
-        nodeId={selectedGraphNode.id}
-        onClose={() => setSelectedId(null)}
-        inputs={selectedGraphNode.data.inputs.map((port) => ({ ...port, connections: flowEdges.filter((edge) => edge.target === selectedGraphNode.id && edge.targetHandle === port.name).map((edge) => {
-          const peer = flowNodes.find((node) => node.id === edge.source);
-          return peer ? workflowNodePresentation(peer.data.kind, peer.data.subtitle).title + (peer.id.startsWith("$") ? "" : ` · ${peer.id}`) : edge.source;
-        }) }))}
-        outputs={selectedGraphNode.data.outputs.map((port) => ({ ...port, connections: flowEdges.filter((edge) => edge.source === selectedGraphNode.id && edge.sourceHandle === port.name).map((edge) => {
-          const peer = flowNodes.find((node) => node.id === edge.target);
-          return peer ? workflowNodePresentation(peer.data.kind, peer.data.subtitle).title + (peer.id.startsWith("$") ? "" : ` · ${peer.id}`) : edge.target;
-        }) }))}
-        basic={selected && selectedSpec ? <WorkflowNodeEngine
-          node={selected} spec={selectedSpec} engines={engines} onChange={updateNode}
-        /> : undefined}
-        advanced={selected && selectedSpec ? <>
-          <label><span>节点 ID</span><input value={selected.id} disabled /></label>
-          <WorkflowNodeParameters node={selected} vectorSpaces={vectorSpaces} onChange={updateNode} />
-          {selectedSpec.required_api != null && <EngineDetailLink engineId={selected.engine_id} />}
-          <button className="danger-text inspector-delete" onClick={() => deleteGraphElements([selected.id])}>删除节点</button>
-        </> : undefined}
-        diagnostics={diagnostics.filter((item) => item.node_id === selectedGraphNode.id).map((item, index) => <div className="inline-error" key={`${item.message}-${index}`}>{item.message}</div>)}
-        portsActions={selectedGraphNode.id === "$outputs" ? <button ref={addOutputButton} className="text-button workflow-add-output" disabled={!unboundOutputs.length} title={unboundOutputs.length ? undefined : "所有命名出口均已连接"} onClick={() => { setOutputName(""); setOutputSource(""); setOutputDialogOpen(true); }}><WorkflowUiIcon name="plus" />添加出口</button> : undefined}
-      />}
-      <Dialog.Root open={outputDialogOpen} onOpenChange={setOutputDialogOpen}>
-        <Dialog.Portal><Dialog.Overlay className="drawer-backdrop" /><Dialog.Content className="confirm-dialog" onEscapeKeyDown={(event) => event.stopPropagation()} onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (addOutputButton.current && !addOutputButton.current.disabled) addOutputButton.current.focus();
-          else window.document.querySelector<HTMLElement>(".workflow-inspector > header .icon-button")?.focus();
-        }}>
-          <Dialog.Title>添加命名出口</Dialog.Title>
-          <Dialog.Description>选择未连接的出口及类型兼容的来源端口，连接后保存草稿。</Dialog.Description>
-          <label><span>命名出口</span><select value={outputName} onChange={(event) => { setOutputName(event.target.value); setOutputSource(""); }}><option value="">请选择出口</option>{unboundOutputs.map((port) => <option key={port.name} value={port.name}>{port.label ?? portMeta(port.kind).label} · {port.name}</option>)}</select></label>
-          <label><span>来源端口</span><select value={outputSource} disabled={!outputName || !outputSources.length} onChange={(event) => setOutputSource(event.target.value)}><option value="">{outputName && !outputSources.length ? "没有类型兼容的来源端口" : "请选择来源端口"}</option>{outputSources.map((source) => <option key={JSON.stringify(source)} value={JSON.stringify(source)}>{source.label}</option>)}</select></label>
-          <div className="panel-actions"><Dialog.Close className="secondary-button">取消</Dialog.Close><button className="primary-button" disabled={!outputName || !outputSources.some((source) => JSON.stringify(source) === outputSource)} onClick={() => {
-            const source = outputSources.find((item) => JSON.stringify(item) === outputSource);
-            if (!source) return;
-            connect({ source: source.nodeId, sourceHandle: source.port, target: "$outputs", targetHandle: outputName });
-            setOutputDialogOpen(false);
-          }}>连接出口</button></div>
-        </Dialog.Content></Dialog.Portal>
-      </Dialog.Root>
-      <AlertDialog.Root open={pendingTemplate !== null} onOpenChange={(open) => { if (!open) setPendingTemplate(null); }}>
-        <AlertDialog.Portal>
-          <AlertDialog.Overlay className="drawer-backdrop" />
-          <AlertDialog.Content className="confirm-dialog" onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            confirmingTemplate.current = false;
-            templateTrigger.current?.focus({ preventScroll: true });
-          }}>
-            <AlertDialog.Title>应用快速模板？</AlertDialog.Title>
-            <AlertDialog.Description>{usesMeetingSystemDefaults
-              ? "当前草稿将替换为所选会议模板的节点、连线、出口和默认参数。外部引擎在构建页绑定。"
-              : "当前草稿的节点、连线、出口和布局会替换为标准模板。同类型节点已选择的引擎和配置会保留。"}</AlertDialog.Description>
-            <div className="panel-actions">
-              <AlertDialog.Cancel className="secondary-button">取消</AlertDialog.Cancel>
-              <AlertDialog.Action className="primary-button" onClick={confirmTemplate}>确认应用</AlertDialog.Action>
-            </div>
-          </AlertDialog.Content>
-        </AlertDialog.Portal>
-      </AlertDialog.Root>
+      {selectedGraphNode && (
+        <WorkflowInspector
+          key={selectedGraphNode.id}
+          title={workflowNodePresentation(selectedGraphNode.data.kind, selectedGraphNode.data.subtitle).title}
+          icon={workflowNodePresentation(selectedGraphNode.data.kind, selectedGraphNode.data.subtitle).icon}
+          nodeId={selectedGraphNode.id}
+          onClose={() => setSelectedId(null)}
+          inputs={selectedGraphNode.data.inputs.map((port) => ({
+            ...port,
+            connections: flowEdges
+              .filter((edge) => edge.target === selectedGraphNode.id && edge.targetHandle === port.name)
+              .map((edge) => {
+                const peer = flowNodes.find((node) => node.id === edge.source);
+                return peer
+                  ? workflowNodePresentation(peer.data.kind, peer.data.subtitle).title +
+                      (peer.id.startsWith("$") ? "" : ` · ${peer.id}`)
+                  : edge.source;
+              }),
+          }))}
+          outputs={selectedGraphNode.data.outputs.map((port) => ({
+            ...port,
+            connections: flowEdges
+              .filter((edge) => edge.source === selectedGraphNode.id && edge.sourceHandle === port.name)
+              .map((edge) => {
+                const peer = flowNodes.find((node) => node.id === edge.target);
+                return peer
+                  ? workflowNodePresentation(peer.data.kind, peer.data.subtitle).title +
+                      (peer.id.startsWith("$") ? "" : ` · ${peer.id}`)
+                  : edge.target;
+              }),
+          }))}
+          basic={
+            selected && selectedSpec ? (
+              <WorkflowNodeEngine node={selected} spec={selectedSpec} engines={engines} onChange={updateNode} />
+            ) : undefined
+          }
+          advanced={
+            selected && selectedSpec ? (
+              <>
+                <TextField label="节点 ID" value={selected.id} disabled />
+                <WorkflowNodeParameters node={selected} vectorSpaces={vectorSpaces} onChange={updateNode} />
+                {selectedSpec.required_api != null && <EngineDetailLink engineId={selected.engine_id} />}
+                <Button
+                  variant="ghost"
+                  data-tone="danger"
+                  className="inspector-delete"
+                  onClick={() => deleteGraphElements([selected.id])}
+                >
+                  删除节点
+                </Button>
+              </>
+            ) : undefined
+          }
+          diagnostics={diagnostics
+            .filter((item) => item.node_id === selectedGraphNode.id)
+            .map((item, index) => (
+              <div className="inline-error" key={`${item.message}-${index}`}>
+                {item.message}
+              </div>
+            ))}
+          portsActions={
+            selectedGraphNode.id === "$outputs" ? (
+              <Button
+                variant="ghost"
+                ref={setAddOutputButton}
+                className="workflow-add-output"
+                disabled={!unboundOutputs.length}
+                title={unboundOutputs.length ? undefined : "所有命名出口均已连接"}
+                onClick={() => {
+                  setOutputName("");
+                  setOutputSource("");
+                  setOutputDialogOpen(true);
+                }}
+              >
+                <WorkflowUiIcon name="plus" />
+                添加出口
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      <Dialog
+        open={outputDialogOpen}
+        returnFocusTo={addOutputButton}
+        onOpenChange={setOutputDialogOpen}
+        title="添加命名出口"
+        description="选择未连接的出口及类型兼容的来源端口，连接后保存草稿。"
+      >
+        <div className="form-grid">
+          <ChoiceField
+            label="命名出口"
+            placeholder="请选择出口"
+            value={outputName}
+            options={unboundOutputs.map((port) => ({
+              value: port.name,
+              label: (port.label ?? portMeta(port.kind).label) + " · " + port.name,
+            }))}
+            onValueChange={(next) => {
+              setOutputName(next);
+              setOutputSource("");
+            }}
+          />
+          <ChoiceField
+            label="来源端口"
+            disabled={!outputName || !outputSources.length}
+            placeholder={outputName && !outputSources.length ? "没有类型兼容的来源端口" : "请选择来源端口"}
+            value={outputSource}
+            options={outputSources.map((source) => ({ value: JSON.stringify(source), label: source.label }))}
+            onValueChange={(next) => setOutputSource(next)}
+          />
+          <div className="panel-actions">
+            <Button onClick={() => setOutputDialogOpen(false)}>取消</Button>
+            <Button
+              variant="primary"
+              disabled={!outputName || !outputSources.some((source) => JSON.stringify(source) === outputSource)}
+              onClick={() => {
+                const source = outputSources.find((item) => JSON.stringify(item) === outputSource);
+                if (!source) return;
+                connect({ source: source.nodeId, sourceHandle: source.port, target: "$outputs", targetHandle: outputName });
+                setOutputDialogOpen(false);
+              }}
+            >
+              连接出口
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+      <ConfirmDialog
+        open={pendingTemplate !== null}
+        returnFocusTo={templateTrigger}
+        onOpenChange={(open) => {
+          if (!open) setPendingTemplate(null);
+        }}
+        title="应用快速模板？"
+        description={
+          usesMeetingSystemDefaults
+            ? "当前草稿将替换为所选会议模板的节点、连线、出口和默认参数。外部引擎在构建页绑定。"
+            : "当前草稿的节点、连线、出口和布局会替换为标准模板。同类型节点已选择的引擎和配置会保留。"
+        }
+        confirmLabel="确认应用"
+        onConfirm={confirmTemplate}
+      />
     </div>
-  </Dialog.Root>;
+  );
 }

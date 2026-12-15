@@ -1507,17 +1507,39 @@
         ],
         "summary": "List Audio Workflows",
         "operationId": "list_audio_workflows_api_v1_audio_workflows_get",
+        "parameters": [
+          {
+            "name": "include_summary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Summary"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AudioWorkflowRead"
-                  },
                   "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AudioWorkflowListItemRead"
+                  },
                   "title": "Response List Audio Workflows Api V1 Audio Workflows Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1531,14 +1553,14 @@
         "summary": "Create Audio Workflow",
         "operationId": "create_audio_workflow_api_v1_audio_workflows_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AudioWorkflowCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2031,17 +2053,39 @@
         ],
         "summary": "List Voice Agents",
         "operationId": "list_voice_agents_api_v1_voice_agents_get",
+        "parameters": [
+          {
+            "name": "include_summary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Summary"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/VoiceAgentRead"
-                  },
                   "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VoiceAgentListItemRead"
+                  },
                   "title": "Response List Voice Agents Api V1 Voice Agents Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2055,14 +2099,14 @@
         "summary": "Create Voice Agent",
         "operationId": "create_voice_agent_api_v1_voice_agents_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VoiceAgentCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -4095,6 +4139,81 @@
           "document"
         ],
         "title": "AudioWorkflowDraftUpdate"
+      },
+      "AudioWorkflowListItemRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "draft_revision": {
+            "type": "integer",
+            "title": "Draft Revision"
+          },
+          "active_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowTopology"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "draft_revision",
+          "active_revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AudioWorkflowListItemRead"
       },
       "AudioWorkflowPatch": {
         "properties": {
@@ -7256,6 +7375,44 @@
         ],
         "title": "StreamingSpeakerDiarizationNode"
       },
+      "TopologyEdge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "TopologyEdge"
+      },
+      "TopologyNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "TopologyNode"
+      },
       "VadAudioPreviewRead": {
         "properties": {
           "audio_base64": {
@@ -7375,6 +7532,15 @@
       },
       "VectorSearchNodeConfig": {
         "properties": {
+          "execution": {
+            "type": "string",
+            "enum": [
+              "search",
+              "dummy"
+            ],
+            "title": "Execution",
+            "default": "search"
+          },
           "collection_name": {
             "type": "string",
             "maxLength": 255,
@@ -7511,6 +7677,51 @@
           "vectors"
         ],
         "title": "VectorSpaceRead"
+      },
+      "VoiceAgentBindings": {
+        "properties": {
+          "workflow_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Name"
+          },
+          "responses_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responses Model"
+          },
+          "tts_engine_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tts Engine Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workflow_name",
+          "responses_model",
+          "tts_engine_name"
+        ],
+        "title": "VoiceAgentBindings"
       },
       "VoiceAgentCreate": {
         "properties": {
@@ -7704,6 +7915,81 @@
           "definition"
         ],
         "title": "VoiceAgentDraftUpdate"
+      },
+      "VoiceAgentListItemRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "draft_revision": {
+            "type": "integer",
+            "title": "Draft Revision"
+          },
+          "active_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceAgentBindings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "draft_revision",
+          "active_revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VoiceAgentListItemRead"
       },
       "VoiceAgentPatch": {
         "properties": {
@@ -8088,6 +8374,32 @@
           "revision"
         ],
         "title": "WorkflowSettingsUpdate"
+      },
+      "WorkflowTopology": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/TopologyNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/TopologyEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkflowTopology",
+        "description": "列表只需要节点类型和连接，边界节点使用保留的 $input 和 $output。"
       }
     }
   }

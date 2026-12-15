@@ -3,6 +3,6 @@ import { engineDetailHref } from "./engineLocation";
 
 export function EngineDetailLink({ engineId }: { engineId: string | null | undefined }) {
   return engineId
-    ? <Link className="text-button engine-detail-link" to={engineDetailHref(engineId)}>查看引擎</Link>
+    ? <Link className="mi-button mi-ghost engine-detail-link" to={engineDetailHref(engineId)}>查看引擎</Link>
     : <small>绑定引擎后可查看状态与复检。</small>;
 }

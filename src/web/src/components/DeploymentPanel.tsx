@@ -1,3 +1,4 @@
+import { Button } from "@eacsu/mina-ui";
 import { useState } from "react";
 
 interface Props {
@@ -28,17 +29,31 @@ export function DeploymentPanel({ targetType, slug, activeRevision, flat = false
     setCopyResult({ label, value, revision: activeRevision, text });
   };
 
-  if (flat) return <section className="access-endpoints" aria-label="已公开接入">
-    <h2>已公开接入</h2>
-    <p>{description}</p>
-    <dl>{endpoints.map(([label, value]) => <div key={label}>
-      <dt>{label}</dt>
-      <dd><code>{value}</code></dd>
-      <dd><button type="button" className="text-button" aria-label={`复制 ${label}`} onClick={() => void copy(label, value)}>
-        <span aria-live="polite">{copyResult?.label === label && copyResult.value === value && copyResult.revision === activeRevision ? copyResult.text : "复制"}</span>
-      </button></dd>
-    </div>)}</dl>
-  </section>;
+  if (flat) return (
+    <section className="access-endpoints" aria-label="已公开接入">
+      <h2>已公开接入</h2>
+      <p>{description}</p>
+      <dl>
+        {endpoints.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <code>{value}</code>
+            </dd>
+            <dd>
+              <Button variant="ghost" type="button" aria-label={`复制 ${label}`} onClick={() => void copy(label, value)}>
+                <span aria-live="polite">
+                  {copyResult?.label === label && copyResult.value === value && copyResult.revision === activeRevision
+                    ? copyResult.text
+                    : "复制"}
+                </span>
+              </Button>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
 
   return <section className="panel deployment-card">
     <div className="panel-heading"><div><p className="eyebrow">REALTIME MODEL</p><h2>已公开接入</h2><p>{description}</p></div><span className="status-chip status-published_healthy">已公开</span></div>

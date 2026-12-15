@@ -166,3 +166,16 @@ describe("audio harness API client", () => {
     );
   });
 });
+
+it.each([
+  ["listAudioWorkflows", "/api/v1/audio-workflows"],
+  ["listVoiceAgents", "/api/v1/voice-agents"],
+] as const)("only requests card data when opted in via %s", async (list, path) => {
+  const fetchMock = vi.fn().mockImplementation(() => jsonResponse([]));
+  vi.stubGlobal("fetch", fetchMock);
+  const { signal } = new AbortController();
+  await apiClient[list](signal);
+  await apiClient[list](signal, { includeSummary: true });
+  expect(fetchMock).toHaveBeenNthCalledWith(1, path, expect.objectContaining({ signal }));
+  expect(fetchMock).toHaveBeenNthCalledWith(2, path + "?include_summary=true", expect.objectContaining({ signal }));
+});

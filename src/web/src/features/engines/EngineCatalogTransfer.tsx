@@ -1,14 +1,14 @@
-import * as Dialog from "@radix-ui/react-dialog";
+import { Button, Checkbox, Dialog } from "@eacsu/mina-ui";
 import { useRef, useState, type SubmitEvent } from "react";
 import { ApiError, errorMessage } from "../../api/client";
 import type { AudioHarnessApi } from "../../api/types";
 
 interface Props {
+  returnFocusTo: HTMLElement | null;
   mode: "import" | "export";
   api: AudioHarnessApi;
   onClose: () => void;
   onImported: (count: number, skippedBuiltin: number) => void;
-  restoreFocus: () => void;
 }
 
 function downloadCatalog(catalog: Blob) {
@@ -35,7 +35,7 @@ function importDiagnostics(reason: unknown): string[] {
   });
 }
 
-export function EngineCatalogTransfer({ mode, api, onClose, onImported, restoreFocus }: Props) {
+export function EngineCatalogTransfer({ mode, api, onClose, onImported, returnFocusTo }: Props) {
   const importing = mode === "import";
   const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -69,37 +69,81 @@ export function EngineCatalogTransfer({ mode, api, onClose, onImported, restoreF
     }
   };
 
-  return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="drawer-backdrop ec-confirm-overlay" />
-      <Dialog.Content className="confirm-dialog ec-confirm ec-overlay-panel ec-catalog-transfer" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
-        <Dialog.Title>{importing ? "导入引擎目录" : "导出引擎目录"}</Dialog.Title>
-        <Dialog.Description>{importing ? "选择 Audio Harness 引擎目录 JSON。遇到重复 Slug 时会取消整批导入。" : "导出全部引擎的部署配置，包括已停用的引擎。默认在目标环境通过变量配置 API Key。"}</Dialog.Description>
-        <form onSubmit={event => void submit(event)}>
-          {importing ? <div className="ec-catalog-file">
+  return (
+    <Dialog
+      open
+      returnFocusTo={returnFocusTo}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      busy={busy}
+      title={importing ? "导入引擎目录" : "导出引擎目录"}
+      description={
+        importing
+          ? "选择 Audio Harness 引擎目录 JSON。遇到重复 Slug 时会取消整批导入。"
+          : "导出全部引擎的部署配置，包括已停用的引擎。默认在目标环境通过变量配置 API Key。"
+      }
+    >
+      <form className="ec-catalog-transfer" onSubmit={(event) => void submit(event)}>
+        {importing ? (
+          <div className="ec-catalog-file">
             <span>JSON 文件</span>
             <div className="ec-catalog-file-picker">
-              <input ref={fileInput} type="file" aria-label="JSON 文件" accept=".json,application/json" hidden disabled={busy} onChange={event => {
-                const selected = event.currentTarget.files?.[0];
-                if (!selected) return;
-                setFile(selected);
-                setFailure(null);
-                event.currentTarget.value = "";
-              }} />
-              <button className="secondary-button" type="button" aria-label="选择 JSON 文件" disabled={busy} onClick={() => fileInput.current?.click()}>选择文件</button>
+              <input
+                ref={fileInput}
+                type="file"
+                aria-label="JSON 文件"
+                accept=".json,application/json"
+                hidden
+                disabled={busy}
+                onChange={(event) => {
+                  const selected = event.currentTarget.files?.[0];
+                  if (!selected) return;
+                  setFile(selected);
+                  setFailure(null);
+                  event.currentTarget.value = "";
+                }}
+              />
+              <Button type="button" aria-label="选择 JSON 文件" disabled={busy} onClick={() => fileInput.current?.click()}>
+                选择文件
+              </Button>
               <span role="status">{file?.name ?? "尚未选择文件"}</span>
             </div>
-          </div> : <>
-            <label className="switch-control"><input type="checkbox" checked={includeKeys} disabled={busy} onChange={event => setIncludeKeys(event.target.checked)} />包含明文 API Key</label>
-            {includeKeys && <p className="ec-catalog-key-warning" role="status">导出的文件含有明文密钥。请仅在受控环境中保存和传输。</p>}
-          </>}
-          {failure && <div className="alert alert-error" role="alert"><p>{failure.message}</p>{failure.diagnostics.length > 0 && <ul>{failure.diagnostics.map((detail, index) => <li key={index}>{detail}</li>)}</ul>}</div>}
-          <div className="panel-actions">
-            <Dialog.Close asChild><button className="secondary-button" type="button" disabled={busy}>取消</button></Dialog.Close>
-            <button className="primary-button" type="submit" disabled={busy || (importing && !file)}>{importing ? (busy ? "导入中…" : "确认导入") : (busy ? "导出中…" : "下载 JSON")}</button>
           </div>
-        </form>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+        ) : (
+          <>
+            <label className="switch-control">
+              <Checkbox checked={includeKeys} disabled={busy} onChange={(event) => setIncludeKeys(event.target.checked)} />
+              包含明文 API Key
+            </label>
+            {includeKeys && (
+              <p className="ec-catalog-key-warning" role="status">
+                导出的文件含有明文密钥。请仅在受控环境中保存和传输。
+              </p>
+            )}
+          </>
+        )}
+        {failure && (
+          <div className="alert alert-error" role="alert">
+            <p>{failure.message}</p>
+            {failure.diagnostics.length > 0 && (
+              <ul>
+                {failure.diagnostics.map((detail, index) => (
+                  <li key={index}>{detail}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        <div className="panel-actions">
+          <Button disabled={busy} onClick={onClose}>
+            取消
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy || (importing && !file)}>
+            {importing ? (busy ? "导入中…" : "确认导入") : busy ? "导出中…" : "下载 JSON"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
 }

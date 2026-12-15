@@ -1,5 +1,8 @@
+import { Button, Checkbox, ConfirmDialog, Field } from "@eacsu/mina-ui";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+
+import { ChoiceField } from "./ChoiceField";
 
 import type { VoiceAgentDefinition } from "../api/types";
 import type { VoiceAgentWorkflowInterface } from "../features/voiceAgents/useVoiceAgentWorkflowInterface";
@@ -36,9 +39,9 @@ export function SpeakerContextFields({
     ...definition,
     speaker_context: { ...config, ...patch },
   });
+  const [confirm, setConfirm] = useState(false);
   const applyTemplate = () => {
     const template = TEMPLATES.find((item) => item.id === selectedTemplate)!;
-    if (config.speaker_prompt.trim() && !window.confirm("当前声纹提示词不为空，确认使用模板替换吗？")) return;
     update({ speaker_prompt: template.instructions });
   };
   const sourceText = ({
@@ -49,25 +52,70 @@ export function SpeakerContextFields({
     error: "无法确认 speaker_filter 出口；请检查工作流后重试。",
   } as const)[workflowInterface.status];
 
-  return <section className="agent-speaker-context">
-    <header><div><span>智能体私有配置</span><h3>声纹提示词</h3></div></header>
-    <p>它与 Responses 的系统提示词独立。语音工作流只提供 <code>speaker_filter</code> 结果；匹配成功时才附加此提示词和可信身份。</p>
-    {legacy && <div className="inline-notice">此草稿沿用旧版自动注入行为。修改开关或声纹提示词后会迁移为显式配置。</div>}
-    <label className="switch-control">
-      <input type="checkbox" checked={config.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
-      <span>为匹配成功的当前发言注入可信身份</span>
-    </label>
-    <small className={workflowInterface.status === "available" || !config.enabled ? "field-hint" : "field-hint warning"}>{sourceText}</small>
-    {config.enabled && <>
-      <label><span>声纹提示词</span><textarea value={config.speaker_prompt} onChange={(event) => update({ speaker_prompt: event.target.value })} placeholder="例如：speaker-001 是小王，优先使用简洁的中文回复。" /></label>
-      <label><span>声纹提示词模板</span><div className="tag-editor"><select value={selectedTemplate} onChange={(event) => setSelectedTemplate(event.target.value as typeof selectedTemplate)}>{TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}</select><button type="button" className="secondary-button" onClick={applyTemplate}>应用模板</button></div></label>
-      <section className="speaker-context-preview">
-        <h3>将冻结的声纹提示词{contextPreviewStale ? "（待保存）" : ""}</h3>
-        <p>发布后此提示词会随活动版本固定；实际的 <code>speaker_id</code> 与分数只在匹配成功的当前回合补充。</p>
-        <pre>{contextPreview ?? "保存草稿后可查看服务端生成的策略预览。"}</pre>
-      </section>
-    </>}
-    {workflowInterface.error && <div className="inline-error">{workflowInterface.error}</div>}
-    {definition.audio_workflow_id && <Link className="secondary-button" to={workflowHref(definition.audio_workflow_id, "build")}>打开语音工作流</Link>}
-  </section>;
+  return (
+    <section className="agent-speaker-context">
+      <header>
+        <div>
+          <span>智能体私有配置</span>
+          <h3>声纹提示词</h3>
+        </div>
+      </header>
+      <p>
+        它与 Responses 的系统提示词独立。语音工作流只提供 <code>speaker_filter</code> 结果；匹配成功时才附加此提示词和可信身份。
+      </p>
+      {legacy && <div className="inline-notice">此草稿沿用旧版自动注入行为。修改开关或声纹提示词后会迁移为显式配置。</div>}
+      <label className="switch-control">
+        <Checkbox checked={config.enabled} onChange={(event) => update({ enabled: event.target.checked })} />
+        <span>为匹配成功的当前发言注入可信身份</span>
+      </label>
+      <small className={workflowInterface.status === "available" || !config.enabled ? "field-hint" : "field-hint warning"}>
+        {sourceText}
+      </small>
+      {config.enabled && (
+        <>
+          <Field
+            label="声纹提示词"
+            renderControl={(control) => (
+              <textarea
+                {...control}
+                value={config.speaker_prompt}
+                onChange={(event) => update({ speaker_prompt: event.target.value })}
+                placeholder="例如：speaker-001 是小王，优先使用简洁的中文回复。"
+              />
+            )}
+          />
+          <div className="tag-editor">
+            <ChoiceField
+              label="声纹提示词模板"
+              value={selectedTemplate}
+              options={TEMPLATES.map((item) => ({ value: item.id, label: item.name }))}
+              onValueChange={(next) => setSelectedTemplate(next as typeof selectedTemplate)}
+            />
+            <Button onClick={() => (config.speaker_prompt.trim() ? setConfirm(true) : applyTemplate())}>应用模板</Button>
+            <ConfirmDialog
+              open={confirm}
+              onOpenChange={setConfirm}
+              title="替换声纹提示词？"
+              description="当前声纹提示词不为空，确认使用模板替换吗？"
+              onConfirm={applyTemplate}
+              confirmLabel="替换"
+            />
+          </div>
+          <section className="speaker-context-preview">
+            <h3>将冻结的声纹提示词{contextPreviewStale ? "（待保存）" : ""}</h3>
+            <p>
+              发布后此提示词会随活动版本固定；实际的 <code>speaker_id</code> 与分数只在匹配成功的当前回合补充。
+            </p>
+            <pre>{contextPreview ?? "保存草稿后可查看服务端生成的策略预览。"}</pre>
+          </section>
+        </>
+      )}
+      {workflowInterface.error && <div className="inline-error">{workflowInterface.error}</div>}
+      {definition.audio_workflow_id && (
+        <Link className="mi-button mi-secondary" to={workflowHref(definition.audio_workflow_id, "build")}>
+          打开语音工作流
+        </Link>
+      )}
+    </section>
+  );
 }
