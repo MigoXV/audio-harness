@@ -40,7 +40,7 @@ Realtime / WebRTC / aha-grpc 数据面 ───────────┘
 | Streaming Denoise | `pcm_chunk` | `vad_audio_chunk`（仅物理 VAD） | `ux_denoise` |
 | Physical VAD | `audio: pcm_chunk` 或 `detection_audio: vad_audio_chunk`（互斥） | `audio_segment`、`speech_started`、`speech_stopped` | `ux_vad` |
 | Semantic VAD | `audio_segment` | `audio_segment`、`speech_stopped`、`transcription` | `ux_vad` |
-| ASR | `audio_segment` | `transcription` | `ux_speech` |
+| ASR | `audio_segment` | `transcription` | `ux_speech` 或 `aha_realtime_asr` |
 | Speaker Diarization | `audio_segment` | `diarization_segment`、`diarization_local_result` | `ux_speaker_diarization` |
 | Streaming Speaker Diarization | `pcm_chunk` ＋ `audio_segment`（均必需） | `diarization_segment`、`diarization_local_result`、`diarization_cluster_result` | `ux_speaker_diarization_duplex` |
 | Speaker Clustering | `diarization_segment` | `diarization_cluster_result` | `engine_feature` |
@@ -121,6 +121,8 @@ VAD 带有一组偏敏感的初始参数，但所有参数和引擎绑定都可�
 要求合并组内任意两人都不低于低阈值（默认 `0.50`），避免链式相似导致误合并。
 后处理只重映射输出快照，不修改流式 HDBSCAN 的内部标签；设为 `null` 可关闭。默认
 `fail_open` 下后处理失败会保留当前原始聚类快照，`fail_pipeline` 则沿用节点失败策略。
+
+ASR 引擎可选 UxSpeech gRPC 或 AHA Realtime WebSocket。后者的地址示例为 `ws://127.0.0.1:50052`，端口对应 Qwen ASR 的 HTTP 服务。两种实现均可在节点高级设置中填写引擎已加载的软提示词名称，例如 `names`。留空时默认禁用。测试页启用 AHA 扩展后，可选择跟随节点、指定名称或清除。调用方见[会话软提示词](docs/realtime-api/aha-v1.md#会话软提示词)。
 
 ASR 节点可以独立开启“移除转写标点”，在节点输出进入工作流出口前删除中英文及
 其他语言的 Unicode 标点，同时保留原有空白、符号和 emoji。该选项默认关闭；两个
@@ -215,7 +217,7 @@ Python 符号统一从定义模块导入，例如
 
 ## 数据库策略
 
-数据库只支持 `sqlite+aiosqlite`。当前 Alembic head 为 `0006_agent_backends`。
+数据库只支持 `sqlite+aiosqlite`。当前 Alembic head 为 `0007_remove_realtime_routes`。
 
 启动命令只接受：
 
@@ -314,10 +316,10 @@ Qdrant 是 Collection、Named Vector、Point 和 payload 的唯一事实来源�
 
 1. 在“推理引擎”中注册 VAD 与 ASR 引擎，并完成连通性校验。
 2. 打开默认语音工作流，在 DAG 画布绑定节点引擎、连线和命名出口。
-3. 校验并发布语音工作流，再在“接入”页显式创建 Realtime model。
+3. 校验并发布语音工作流，在“接入”页查看 Realtime model 和连接地址。
 4. 如需 DSH 委派，先在“Agent Backends”注册远端服务并完成能力探测。
 5. 创建语音智能体空白草稿，在固定拓扑画布中配置语音工作流、Responses、TTS 和可选 Agent Backend。该画布用于表达与配置当前运行关系，暂不提供节点增删或连线编排。
-6. 发布语音智能体后显式创建公开 Realtime Route，再进入“测试”页发起连接。
+6. 发布语音智能体后，进入“测试”页发起连接。
 
 发布会生成不可变活动版本，并自动以资源 Slug 提供 Realtime model，无需额外创建或配置公开路由。接入页展示 model 与 WSS / WebRTC 地址；测试页在发布后直接使用该 Slug，可选择协议并开始麦克风测试。尚未发布时，测试页会引导前往接入页完成发布。
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
+import re
 from pathlib import Path
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -25,8 +26,6 @@ from aha.contracts.protocol import (
     AhaInputAudioTranscriptionInterimEvent,
     AhaRealtimeClientEvent,
     AhaRealtimeTranscriptionSessionCreateRequest,
-    AhaSessionCreatedEvent,
-    AhaSessionUpdatedEvent,
     AhaSpeakerTranscriptionCompletedEvent,
     AhaSpeakerTranscriptionDeltaEvent,
     AhaSpeakerTranscriptionFailedEvent,
@@ -71,6 +70,7 @@ from openai.types.realtime.conversation_item_input_audio_transcription_failed_ev
 )
 
 from audio_harness.inferencers.asr.base import AsrInferencer
+from audio_harness.workflows.models import SOFT_PROMPT_PATTERN
 from audio_harness.agent_backends.base import AgentBackendGateway
 from audio_harness.inferencers.limits import ResizableConcurrencyLimiter
 from audio_harness.engines.pool import InferencerPool
@@ -139,6 +139,7 @@ def default_transcription_session(
     model: str,
     language: str,
     prefix_padding_ms: int,
+    prompt_override: dict[str, str | None] | None = None,
     session_identifier: str | None = None,
     audio_format: dict[str, Any] | None = None,
     turn_detection: dict[str, Any] | None | object = _DEFAULT_TURN_DETECTION,
@@ -170,6 +171,7 @@ def default_transcription_session(
                 "transcription": {
                     "model": model,
                     "language": language,
+                    **(prompt_override or {}),
                 },
                 "turn_detection": effective_turn_detection,
             }
@@ -217,6 +219,20 @@ class SessionConfigurationError(ValueError):
     def __init__(self, param: str, message: str) -> None:
         super().__init__(f"{param}: {message}")
         self.param = param
+
+
+def soft_prompt_patch(payload: dict[str, Any], aha_version: str | None) -> dict[str, str | None]:
+    audio_input = (payload.get("audio") or {}).get("input") or {}
+    transcription = audio_input.get("transcription") or {}
+    if "soft_prompt" not in transcription:
+        return {}
+    path = "session.audio.input.transcription.soft_prompt"
+    if aha_version != "v1":
+        raise SessionConfigurationError(path, "软提示词需要启用 x_aha=v1")
+    value = transcription["soft_prompt"]
+    if value is not None and (not isinstance(value, str) or not re.fullmatch(SOFT_PROMPT_PATTERN, value)):
+        raise SessionConfigurationError(path, "请输入不含空白字符和尖括号的提示词名称，或使用 null 清除")
+    return {"soft_prompt": value}
 
 
 def validate_transcription_input(audio_input: dict[str, Any]) -> None:
@@ -373,6 +389,8 @@ class RealtimeTranscriptionSession:
         self._reservation = reservation
         self._audio_event_handler = audio_event_handler
         self._aha_version = aha_version
+        initial_payload = initial_session.model_dump(exclude_unset=True) if initial_session is not None else {}
+        self._prompt_override = soft_prompt_patch(initial_payload, aha_version)
         self._can_clear_output_audio = clear_audio is not None
         self.session_id = session_identifier or session_id()
         self._received_audio_cache = (
@@ -430,17 +448,10 @@ class RealtimeTranscriptionSession:
                 agent_backend_gateway=agent_backend_gateway,
                 backend_extension_events_enabled=aha_version == "v1",
             )
-            if initial_session is not None:
-                self._agent.update_options(
-                    initial_session.model_dump(
-                        mode="python",
-                        exclude_none=False,
-                        exclude_unset=True,
-                    )
-                )
-            self.session = self._agent.session_document(model=self.model)
+            self.session = self._agent_session(initial_payload, self._prompt_override)
         else:
             self.session = default_transcription_session(
+                prompt_override=self._prompt_override,
                 model=self.model,
                 language=self.language,
                 session_identifier=self.session_id,
@@ -507,22 +518,13 @@ class RealtimeTranscriptionSession:
         return turn_detection is None
 
     async def start(self) -> None:
-        if self._agent is not None:
-            await self._send_event(
-                {
-                    "event_id": event_id(),
-                    "session": self.session,
-                    "type": "session.created",
-                }
-            )
-        else:
-            await self._send_event(
-                AhaSessionCreatedEvent(
-                    event_id=event_id(),
-                    session=self.session,
-                    type="session.created",
-                )
-            )
+        # 和 session.updated 一样保留显式 null，省略未设置的会话字段。
+        payload = self.session if self._agent is not None else self.session.model_dump(
+            mode="python", exclude_none=False, exclude_unset=True,
+        )
+        await self._send_event({
+            "event_id": event_id(), "session": payload, "type": "session.created",
+        })
 
     async def handle_client_event(self, event: AhaRealtimeClientEvent) -> None:
         if isinstance(
@@ -945,19 +947,42 @@ class RealtimeTranscriptionSession:
             await self._emit_completed_transcription(committed_item, "")
             self._pending_items.popleft()
 
+    def _agent_session(self, payload: dict, override: dict[str, str | None]) -> dict:
+        assert self._agent is not None
+        audio_input = (payload.get("audio") or {}).get("input") or {}
+        # 只消费允许覆盖的字段，其余转写设置继续由智能体的模型锁校验。
+        transcription = audio_input.get("transcription")
+        if isinstance(transcription, dict) and transcription.keys() <= {"soft_prompt"}:
+            del audio_input["transcription"]
+        if payload:
+            self._agent.update_options(payload)
+        document = self._agent.session_document(model=self.model)
+        if override:
+            document["audio"]["input"]["transcription"] = dict(override)
+        return document
+
     async def _handle_session_update(self, event: SessionUpdateEvent) -> None:
+        payload = event.session.model_dump(mode="python", exclude_none=False, exclude_unset=True)
+        try:
+            override = self._prompt_override | soft_prompt_patch(payload, self._aha_version)
+        except SessionConfigurationError as exc:
+            await self.send_error(message=str(exc), code="invalid_session",
+                                  client_event_id=event.event_id, param=exc.param)
+            return
+        if self._audio_started and override != self._prompt_override:
+            await self.send_error(
+                message="修改软提示词前请先清空或提交音频缓冲区",
+                code="session_update_after_audio", client_event_id=event.event_id,
+                param="session.audio.input.transcription.soft_prompt",
+            )
+            return
         if self._agent is not None:
             try:
-                payload = event.session.model_dump(
-                    mode="python",
-                    exclude_none=False,
-                    exclude_unset=True,
-                )
                 requested_model = payload.get("model")
                 if requested_model is not None and requested_model != self.model:
                     raise ValueError("session model 在建连后不可修改")
-                self._agent.update_options(payload)
-                self.session = self._agent.session_document(model=self.model)
+                self.session = self._agent_session(payload, override)
+                self._prompt_override = override
             except ValueError as exc:
                 await self.send_error(
                     message=str(exc),
@@ -975,9 +1000,7 @@ class RealtimeTranscriptionSession:
             )
             return
         try:
-            patch = event.session.model_dump(
-                mode="python", exclude_none=False, exclude_unset=True,
-            )
+            patch = payload
             audio_input = (patch.get("audio") or {}).get("input") or {}
             requested_vad = audio_input.get("turn_detection")
             if isinstance(requested_vad, dict):
@@ -1037,11 +1060,13 @@ class RealtimeTranscriptionSession:
                 param="session",
             )
             return
+        self._prompt_override = override
         self.model = model
         self.language = language
         self._input_audio_format = input_audio_format
         self._turn_detection = turn_detection
         self.session = default_transcription_session(
+            prompt_override=self._prompt_override,
             model=self.model,
             language=self.language,
             session_identifier=self.session_id,
@@ -1068,6 +1093,7 @@ class RealtimeTranscriptionSession:
             sample_rate=ENGINE_SAMPLE_RATE,
             language_code=self.language,
             enable_automatic_punctuation=True,
+            **self._prompt_override,
         )
         if self._reservation is not None:
             self._transcription = await self._reservation.create(

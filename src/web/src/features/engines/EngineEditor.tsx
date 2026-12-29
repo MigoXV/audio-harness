@@ -33,8 +33,9 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
   const vad = vadOf(form.details);
   const registering = !engine;
   const optionalSlug = registering && (!form.name.trim() || Boolean(normalizeSlug(form.name)));
-  const addressLabel = form.kind === "llm" ? "API Base URL" : "gRPC 地址";
-  const addressHint = form.kind === "llm" ? "填写服务基础 URL，包含协议与版本路径。" : "填写服务实际监听的主机与端口。";
+  const websocket = form.protocol === "websocket";
+  const addressLabel = websocket ? "WebSocket 地址" : form.kind === "llm" ? "API Base URL" : "gRPC 地址";
+  const addressHint = websocket ? "填写 Qwen ASR 的 WebSocket 地址，使用 HTTP 服务端口。" : form.kind === "llm" ? "填写服务基础 URL，包含协议与版本路径。" : "填写服务实际监听的主机与端口。";
   const interfaceLabel = `${form.protocol === "grpc" ? "gRPC" : form.protocol.toUpperCase()} · ${form.api === "responses" ? "Responses" : form.api}`;
   const set = <K extends keyof EngineForm>(key: K, value: EngineForm[K]) => {
     setForm(current => ({ ...current, [key]: value }));
@@ -128,7 +129,25 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
                       options={kinds.map((kind) => ({ value: kind, label: kindMeta[kind].label }))}
                       onValueChange={(next) => changeKind(next as EngineKind)}
                     />
-                    {form.kind === "diarization" ? (
+                    {form.kind === "asr" ? (
+                      <ChoiceField
+                        label="接入接口"
+                        id={`${prefix}-implementation`}
+                        value={form.api}
+                        options={[
+                          { value: "ux_speech", label: "UxSpeech · gRPC" },
+                          { value: "aha_realtime_asr", label: "AHA Realtime · WebSocket" },
+                        ]}
+                        onValueChange={next => {
+                          const aha = next === "aha_realtime_asr";
+                          setForm(current => ({
+                            ...current, api: aha ? "aha_realtime_asr" : "ux_speech",
+                            protocol: aha ? "websocket" : "grpc",
+                          }));
+                          setErrors({});
+                        }}
+                      />
+                    ) : form.kind === "diarization" ? (
                       <ChoiceField
                         label={registering ? "接入接口" : "实现"}
                         id={`${prefix}-implementation`}
@@ -152,11 +171,11 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
                       label={registering ? "服务地址" : addressLabel}
                       fieldClassName="ec-full"
                       error={errors.target}
-                      description={registering && addressHint}
+                      description={(registering || websocket) && addressHint}
                       maxLength={500}
                       value={form.target}
                       onChange={(event) => set("target", event.target.value)}
-                      placeholder={form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"}
+                      placeholder={websocket ? "ws://127.0.0.1:50052" : form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"}
                     />
                     {form.kind === "llm" && (
                       <>

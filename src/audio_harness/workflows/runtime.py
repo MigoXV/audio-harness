@@ -11,7 +11,7 @@ from typing import Any, Literal, cast
 
 from audio_harness.errors import CapacityExceededError
 from audio_harness.inferencers.types import Inferencer
-from audio_harness.inferencers.asr.base import AsrInferencer
+from audio_harness.inferencers.asr.base import AsrInferencer, PromptDefault
 from audio_harness.inferencers.vad.base import VadInferencer
 from audio_harness.inferencers.embedding.base import EngineFeatureInferencer
 from audio_harness.inferencers.embedding.dummy import DummyClusteringInferencer
@@ -830,6 +830,9 @@ class AudioWorkflowRuntime:
         best_effort: bool,
     ) -> None:
         definition = cast(AsrNode, node.definition)
+        recognition = request.recognition
+        if recognition.soft_prompt is PromptDefault.INHERIT:
+            recognition = recognition._replace(soft_prompt=definition.config.soft_prompt)
         inferencer = self._asr_inferencers[node_id]
         source_states: dict[str, _SourceTranscriptState] = {}
         async for item in _items(router.input(node_id, "segments")):
@@ -892,7 +895,7 @@ class AudioWorkflowRuntime:
                             start_sample=candidate.start_sample,
                             end_sample=candidate.end_sample,
                             turn_completed=candidate.turn_completed,
-                            options=request.recognition,
+                            options=recognition,
                         ):
                             if definition.config.remove_punctuation:
                                 result = result._replace(
@@ -1033,7 +1036,7 @@ class AudioWorkflowRuntime:
                         start_sample=candidate.start_sample,
                         end_sample=candidate.end_sample,
                         turn_completed=candidate.turn_completed,
-                        options=request.recognition,
+                        options=recognition,
                     ):
                         if definition.config.remove_punctuation:
                             result = result._replace(

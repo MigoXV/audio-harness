@@ -53,7 +53,10 @@ class UxSpeechAsrInferencer(AsrInferencer):
                 sample_rate_hertz=options.sample_rate,
                 language_code=options.language_code,
                 enable_automatic_punctuation=options.enable_automatic_punctuation,
-                hotwords=options.hotwords,
+                hotwords=(
+                    (f"<soft-prompt {options.soft_prompt}>", *options.hotwords)
+                    if isinstance(options.soft_prompt, str) else options.hotwords
+                ),
                 hotword_bias=options.hotword_bias,
             )
             yield speech_pb2.StreamingRecognizeRequest(

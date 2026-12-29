@@ -1,3 +1,4 @@
+import { AudioPlayer, AudioPreview } from "@eacsu/mina-audio/playback";
 import { Button, Card, CardFooter, CardHeader, Checkbox, ConfirmDialog, Dialog, Field, Input, ListRow, MetaList, ObjectTitle, ScrollArea, TextField, Toast, ViewSwitcher } from "@eacsu/mina-ui";
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
@@ -32,21 +33,6 @@ function previewFile(value: VadAudioPreview): File {
     bytes[index] = binary.charCodeAt(index);
   }
   return new File([bytes], "vad-preview.wav", { type: value.content_type });
-}
-
-function AudioPlayer({ blob, label }: { blob: Blob | null; label: string }) {
-  const ref = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const player = ref.current;
-    if (!blob || !player) return;
-    const url = URL.createObjectURL(blob);
-    player.src = url;
-    return () => {
-      player.removeAttribute("src");
-      URL.revokeObjectURL(url);
-    };
-  }, [blob]);
-  return blob ? <audio ref={ref} aria-label={label} controls preload="metadata" /> : null;
 }
 
 function AudioInput({ file, onChange, onRecordingDeviceName, vadControls }: {
@@ -255,7 +241,7 @@ function AudioInput({ file, onChange, onRecordingDeviceName, vadControls }: {
                 {(file.size / 1024).toFixed(1)} KB{recordedDurationMs !== null ? ` · 录音 ${formatDuration(recordedDurationMs)}` : ""}
               </small>
             </span>
-            <AudioPlayer blob={file} label="原始音频" />
+            <div role="group" aria-label="原始音频"><AudioPlayer src={file} /></div>
           </div>
         )}
         {vadControls}
@@ -501,7 +487,9 @@ export function VectorWorkspacePage({ api, refreshVersion }: { api: AudioHarness
               {formatDuration(vadPreview.durationMs)} · {tab === "register" ? "登记" : "搜索"}将使用此音频
             </small>
           </span>
-          <AudioPlayer blob={vadPreview.file} label="VAD 裁剪后音频" />
+          <div role="group" aria-label="VAD 裁剪后音频">
+            <AudioPreview src={vadPreview.file} durationHint={vadPreview.durationMs / 1000} />
+          </div>
         </div>
       )}
     </section>

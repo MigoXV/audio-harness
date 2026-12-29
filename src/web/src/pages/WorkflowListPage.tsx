@@ -8,7 +8,6 @@ import { errorMessage } from "../api/client";
 import type { AudioHarnessApi, AudioWorkflowListItem } from "../api/types";
 import { applyAudioGraphTemplate, audioGraphTemplates } from "../components/audioGraphTemplates";
 import { ResourceGallery } from "../components/ResourceGallery";
-import { WorkflowThumbnail } from "../components/WorkflowThumbnail";
 import { normalizeSlug } from "../features/forms/slug";
 import { workflowHref } from "../features/workflows/workflowLocation";
 import "../components/workflowWorkspace.css";
@@ -35,7 +34,7 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const workflows = await api.listAudioWorkflows(undefined, { includeSummary: true });
+      const workflows = await api.listAudioWorkflows();
       setItems(workflows.filter(item => !deletedIds.current.has(item.id)));
       setError(null);
     }
@@ -184,10 +183,6 @@ export function WorkflowListPage({ api, refreshVersion }: Props) {
           loading={loading}
           heading={heading}
           href={item => workflowHref(item.id)}
-          preview={item => <WorkflowThumbnail summary={item.summary} />}
-          versions={item => item.active_revision === null
-            ? `草稿 r${item.draft_revision}`
-            : `活动版本 v${item.active_revision} · 草稿 r${item.draft_revision}`}
           onDelete={remove}
           onError={setDeleteError}
         />

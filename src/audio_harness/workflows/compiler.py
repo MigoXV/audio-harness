@@ -82,11 +82,18 @@ class AudioNodeSpec:
     input_groups: tuple[InputGroupSpec, ...] = ()
     version: int = 1
 
+    @property
+    def accepted_apis(self) -> tuple[EngineApi, ...]:
+        if self.required_api is None:
+            return ()
+        return tuple(api for api in EngineApi if _api_satisfies(self.required_api, api, node_kind=self.kind))
+
 
 def _api_satisfies(required: EngineApi, actual: EngineApi, *, node_kind: str) -> bool:
     return actual is required or (
-        required is EngineApi.UX_SPEAKER_DIARIZATION
-        and actual is EngineApi.DUMMY_DIARIZE
+        required is EngineApi.UX_SPEECH and actual is EngineApi.AHA_REALTIME_ASR
+    ) or (
+        required is EngineApi.UX_SPEAKER_DIARIZATION and actual is EngineApi.DUMMY_DIARIZE
     ) or (
         node_kind == "speaker_clustering"
         and required is EngineApi.ENGINE_FEATURE
@@ -449,11 +456,11 @@ def compile_audio_graph(
                     node_id=node.id,
                 )
             )
-        if not _api_satisfies(spec.required_api, asset.api, node_kind=node.kind):
+        if asset.api not in spec.accepted_apis:
             diagnostics.append(
                 AudioGraphDiagnostic(
                     "engine_api_mismatch",
-                    f"{spec.display_name}需要 {spec.required_api.value}，实际为 {asset.api.value}",
+                    f"{spec.display_name}需要 {' 或 '.join(api.value for api in spec.accepted_apis)}，实际为 {asset.api.value}",
                     node_id=node.id,
                 )
             )
@@ -843,7 +850,7 @@ def restore_audio_graph(
         if normalized_node is not node:
             compiled[node.id] = CompiledAudioNode(normalized_node, spec, None)
             continue
-        if not _api_satisfies(spec.required_api, snapshot.api, node_kind=node.kind):
+        if snapshot.api not in spec.accepted_apis:
             raise ValueError(f"节点引擎快照 API 不匹配: {node.id}")
         if spec.required_capability is not None:
             capabilities = snapshot.details.get("capabilities", ())

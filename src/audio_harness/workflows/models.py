@@ -127,8 +127,12 @@ class SemanticVadNode(StrictModel):
     failure_policy: FailurePolicy = FailurePolicy.FAIL_OPEN
 
 
+SOFT_PROMPT_PATTERN = r"^[^\s<>]+$"
+
+
 class AsrNodeConfig(StrictModel):
     remove_punctuation: bool = False
+    soft_prompt: str | None = Field(default=None, pattern=SOFT_PROMPT_PATTERN)
 
 
 class AsrNode(StrictModel):

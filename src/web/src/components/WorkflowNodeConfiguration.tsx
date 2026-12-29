@@ -123,7 +123,8 @@ export function createWorkflowNodeDraft(kind: string): AudioNode | null {
 
 function matchesEngine(engine: EngineAsset, spec: AudioNodeType): boolean {
   const capabilities = engine.details?.capabilities;
-  return engine.enabled && engine.api === spec.required_api && (
+  const accepted = spec.accepted_apis?.length ? spec.accepted_apis : [spec.required_api];
+  return engine.enabled && engine.protocol !== "dummy" && accepted.includes(engine.api) && (
     !spec.required_capability || (Array.isArray(capabilities) && capabilities.includes(spec.required_capability))
   );
 }
@@ -147,6 +148,9 @@ export function validateWorkflowNodeDraft(
 ): ConfigurationProblem | undefined {
   if (!hasConfiguredEngine(node, spec, engines)) {
     return { field: "engine_id", message: "请选择可用且兼容的执行引擎。" };
+  }
+  if (node.kind === "asr" && node.config?.soft_prompt && /[\s<>]/.test(node.config.soft_prompt)) {
+    return { field: "soft_prompt", message: "名称不能包含空白字符或尖括号。" };
   }
   if (node.kind === "vector_search" && node.config.execution !== "dummy") {
     const space = vectorSpaces.find((item) => item.template === "voiceprint" && item.collection_name === node.config.collection_name);
@@ -241,7 +245,7 @@ export function WorkflowNodeEngine({
         placeholder="请选择执行引擎"
         description={
           <>
-            {compatible.length || !initializing ? "需要" : "暂无兼容引擎，需要"} {spec.required_api}
+            {compatible.length || !initializing ? "需要" : "暂无兼容引擎，需要"} {spec.accepted_apis?.join(" 或 ") || spec.required_api}
             {spec.required_capability ? " / " + spec.required_capability : ""} 能力
           </>
         }
@@ -416,12 +420,21 @@ function SpeakerIdsSetting({ value, onChange, initializing }: {
 }
 
 export function WorkflowNodeParameters({
-  node, onChange, vectorSpaces, initializing,
-}: SettingsProps & { vectorSpaces: readonly VectorSpace[] }) {
+  node, onChange, vectorSpaces, vectorError, initializing,
+}: SettingsProps & { vectorSpaces: readonly VectorSpace[]; vectorError?: string }) {
   switch (node.kind) {
     case "asr":
-      return <ToggleSetting label="移除转写标点" checked={node.config?.remove_punctuation ?? false}
-        onToggle={(remove_punctuation) => onChange({ ...node, config: { remove_punctuation } })} />;
+      return <>
+        <ToggleSetting label="移除转写标点" checked={node.config?.remove_punctuation ?? false}
+          onToggle={(remove_punctuation) => onChange({ ...node, config: { ...node.config, remove_punctuation } })} />
+        <TextField
+          name="soft_prompt" label="软提示词名称" placeholder="例如 names"
+          description="填写引擎已加载的名称，留空禁用。"
+          value={node.config?.soft_prompt ?? ""}
+          error={/[\s<>]/.test(node.config?.soft_prompt ?? "") ? "名称不能包含空白字符或尖括号。" : undefined}
+          onChange={event => onChange({ ...node, config: { remove_punctuation: false, ...node.config, soft_prompt: event.target.value || null } })}
+        />
+      </>;
     case "automatic_gain_control": {
       const config = { ...agcDefaults, ...node.config };
       const update = (patch: Partial<typeof config>) => onChange({ ...node, config: { ...config, ...patch } });
@@ -727,6 +740,7 @@ export function WorkflowNodeParameters({
       const selectedSpace = vectorSpaces.find((space) => space.collection_name === config.collection_name);
       return (
         <>
+          {vectorError && <p role="alert">{vectorError}</p>}
           <ChoiceField
             label="Voiceprint Collection"
             name="collection_name"

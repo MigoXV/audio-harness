@@ -42,6 +42,7 @@ from audio_harness.serving.realtime.session import (
     event_id,
     session_id,
     session_values,
+    soft_prompt_patch,
 )
 from audio_harness.serving.realtime.agent import VoiceResolver
 from audio_harness.sessions.audio_workflow.session import AudioWorkflowSessionService
@@ -302,7 +303,7 @@ class RealtimeConnection:
             await self.send_error(
                 message=(
                     "收到音频后必须先 clear 或显式 commit，"
-                    "才能修改音频格式或转写模型"
+                    "才能修改音频格式、转写模型或软提示词"
                 ),
                 code="session_update_after_audio",
                 client_event_id=event.event_id,
@@ -382,9 +383,11 @@ class RealtimeConnection:
             )
             if requested_rate != current_rate:
                 return True
+        transcription = audio_input.get("transcription") or {}
+        if "soft_prompt" in transcription:
+            return True
         if not self._dynamic_transcription:
             return False
-        transcription = audio_input.get("transcription") or {}
         requested_model = transcription.get("model")
         return bool(
             isinstance(requested_model, str)
@@ -402,6 +405,7 @@ class RealtimeConnection:
                     exclude_unset=True,
                 )
             )
+            soft_prompt_patch(requested.model_dump(exclude_unset=True), self._aha_version)
             model, _ = session_values(
                 requested,
                 default_model=current_model,

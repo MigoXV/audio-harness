@@ -9,7 +9,7 @@ import { EngineDetails, EngineDisableDialog } from "../features/engines/EngineDe
 import { EngineCatalogTransfer } from "../features/engines/EngineCatalogTransfer";
 import { RowDeleteMenu } from "../components/RowDeleteMenu";
 import { engineDetailHref } from "../features/engines/engineLocation";
-import { checkDateLabel, healthGroup, healthLabels, kindMeta, readCatalog, statusLabel } from "../features/engines/model";
+import { checkDateLabel, healthGroup, protocolLabel, healthLabels, kindMeta, readCatalog, statusLabel } from "../features/engines/model";
 import type { HealthFilter, ProbeIssue } from "../features/engines/model";
 import "../features/engines/console.css";
 
@@ -21,19 +21,20 @@ interface EngineListSnapshot {
   kind: EngineKind | "all";
   health: HealthFilter;
   sort: string;
-  page: number;
+  firstIndex: number;
   pageScrollTop: number;
-  capabilityScroll: number;
   trigger?: string;
 }
 const EMPTY: EngineAsset[] = [];
 const catalogKey = ["engine-console-list"];
 type ProbeState = "checking" | ProbeIssue;
 const probeReadFailure = { label: "检测结果读取失败", reason: "检测已结束，未能读取最新结果。" };
-const capabilityTabs: ReadonlyArray<{ kind: EngineKind | "all"; shortLabel?: string }> = [
-  { kind: "all" }, { kind: "vad", shortLabel: "VAD" }, { kind: "asr", shortLabel: "ASR" },
-  { kind: "llm", shortLabel: "LLM" }, { kind: "tts", shortLabel: "TTS" }, { kind: "embedding" }, { kind: "diarization" }, { kind: "denoise" },
-];
+const capabilityTabs = ["all", "vad", "asr", "llm", "tts", "embedding", "diarization", "denoise"] as const;
+
+function EngineKindIcon({ kind }: { kind: EngineKind }) {
+  return <span className={`ec-kind-icon ec-icon-${kind}`} aria-hidden="true" />;
+}
+
 const compactKinds: Partial<Record<EngineKind, string>> = { asr: "ASR", vad: "VAD", llm: "Responses", tts: "TTS", embedding: "音频向量" };
 
 function pageScroller() {
@@ -60,7 +61,9 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const [kind, setKind] = useState<EngineKind | "all">(listSnapshot?.kind ?? "all");
   const [health, setHealth] = useState<HealthFilter>(listSnapshot?.health ?? "all");
   const [sort, setSort] = useState(listSnapshot?.sort ?? "attention");
-  const [page, setPage] = useState(listSnapshot?.page ?? 1);
+  const [firstIndex, setFirstIndex] = useState(listSnapshot?.firstIndex ?? 0);
+  const [pageSize, setPageSize] = useState(8);
+  const setPage = (page: number) => setFirstIndex((page - 1) * pageSize);
   const [editing, setEditing] = useState<EngineAsset | "new" | null>(null);
   const [disabling, setDisabling] = useState<EngineAsset | null>(null);
   const [transfer, setTransfer] = useState<"import" | "export" | null>(null);
@@ -76,7 +79,6 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const lifecycleOrigin = useRef<HTMLElement | null>(null);
   const [actionsTrigger, setActionsTrigger] = useState<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const capabilityBar = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
   const restoreList = useRef<EngineListSnapshot | undefined>(undefined);
   useLayoutEffect(() => {
@@ -88,7 +90,6 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     if (engineId || !snapshot || !catalog.data) return;
     restoreList.current = undefined;
     pageScroller().scrollTop = snapshot.pageScrollTop;
-    if (capabilityBar.current?.firstElementChild) capabilityBar.current.firstElementChild.scrollLeft = snapshot.capabilityScroll;
     const target = Array.from(table.current?.querySelectorAll("a") ?? []).find(link => link.getAttribute("href") === snapshot.trigger);
     (target ?? headingRef.current)?.focus({ preventScroll: true });
   }, [catalog.data, engineId, listSnapshot]);
@@ -99,8 +100,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   }, [client]);
   const openDetails = (href: string, trigger?: string) => {
     const snapshot: EngineListSnapshot = {
-      query, kind, health, sort, page, pageScrollTop: pageScroller().scrollTop,
-      capabilityScroll: capabilityBar.current?.firstElementChild?.scrollLeft ?? 0, trigger,
+      query, kind, health, sort, firstIndex, pageScrollTop: pageScroller().scrollTop, trigger,
     };
     void navigate(href, { state: { engineList: snapshot } });
   };
@@ -264,12 +264,30 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     if (sort === "updated") values.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id));
     return values;
   }, [items, kind, health, query, sort]);
-  const pages = Math.max(1, Math.ceil(filtered.length / 50));
-  const currentPage = Math.min(page, pages);
-  const visible = filtered.slice((currentPage - 1) * 50, currentPage * 50);
+  const showTable = !engineId && filtered.length > 0;
+  useLayoutEffect(() => {
+    const element = table.current;
+    const area = element?.parentElement;
+    if (!showTable || !element || !area) return;
+    // 工具栏和页脚先参与布局，再按表格剩余空间容纳的完整行数分页。
+    const measure = () => {
+      const rowHeight = element.tBodies[0]?.rows[0]?.getBoundingClientRect().height;
+      if (!rowHeight || !area.clientHeight) return;
+      const available = area.clientHeight - (element.tHead?.offsetHeight ?? 0) - 1;
+      setPageSize(Math.max(1, Math.floor(available / rowHeight)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [showTable]);
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(Math.floor(firstIndex / pageSize) + 1, pages);
+  const start = (currentPage - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
   const resetFilters = (status: HealthFilter) => {
     setQuery(""); setKind("all"); setHealth(status); setPage(1);
-    if (capabilityBar.current?.firstElementChild) capabilityBar.current.firstElementChild.scrollLeft = 0;
   };
   const clear = () => resetFilters("all");
   const counts = useMemo(() => {
@@ -358,7 +376,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
             />
           )}
           <div className="ec-capabilities">
-            <div ref={capabilityBar} className="ec-capability-tabs">
+            <div className="ec-capability-tabs">
               <ViewSwitcher
                 label="引擎能力"
                 value={kind}
@@ -366,10 +384,15 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
                   setKind(value as typeof kind);
                   setPage(1);
                 }}
-                items={capabilityTabs.map(({ kind: value }) => ({
+                items={capabilityTabs.map(value => ({
                   value,
                   label: value === "all" ? "全部" : kindMeta[value].label,
-                  badge: <strong>{countsReady ? (value === "all" ? items.length : (counts.byKind[value] ?? 0)) : "—"}</strong>,
+                  badge: (
+                    <>
+                      {value !== "all" && <EngineKindIcon kind={value} />}
+                      <strong>{countsReady ? (value === "all" ? items.length : (counts.byKind[value] ?? 0)) : "—"}</strong>
+                    </>
+                  ),
                 }))}
               />
             </div>
@@ -422,7 +445,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
             {catalog.data && (
               <p className="ec-result-count" aria-live="polite">
                 {countsReady
-                  ? `${filtered.length} 个引擎${pages > 1 ? ` · 第 ${currentPage} / ${pages} 页` : ""}`
+                  ? `${filtered.length} 个引擎`
                   : "上次读取的引擎目录"}
                 {catalog.isFetching && " · 正在刷新"}
               </p>
@@ -444,138 +467,144 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
             </div>
           ) : (
             <>
-              <table className="ec-table" aria-label="引擎列表" ref={table}>
-                <colgroup>
-                  <col />
-                  <col />
-                  <col />
-                  <col />
-                  <col />
-                  <col />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th scope="col">服务实例</th>
-                    <th scope="col">处理能力</th>
-                    <th scope="col" className="ec-address">
-                      连接 / 接口
-                    </th>
-                    <th scope="col">最近检查结果</th>
-                    <th scope="col">引用</th>
-                    <th scope="col">操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((item) => {
-                    const activity = probes[item.id];
-                    const checking = activity === "checking";
-                    const status = !item.enabled ? "disabled" : checking ? "checking" : activity ? "unhealthy" : item.status;
-                    const label = !item.enabled ? statusLabel(item) : checking ? "检测中" : (activity?.label ?? statusLabel(item));
-                    const compactKind = compactKinds[item.kind];
-                    return (
-                      <tr key={item.id}>
-                        <td>
-                          <Link
-                            className="ec-name"
-                            aria-label={item.name}
-                            to={engineDetailHref(item.id)}
-                            onClick={(event) => followDetail(event, engineDetailHref(item.id))}
-                          >
-                            <span className={`ec-kind-icon ec-icon-${item.kind}`} aria-hidden="true" />
-                            <span>
-                              <strong>{item.name}</strong>
-                              <small>{item.slug}</small>
-                            </span>
-                          </Link>
-                        </td>
-                        <td className="ec-kind">
-                          {compactKind ? (
-                            <>
-                              <span className="ec-capability-long">{kindMeta[item.kind].label}</span>
-                              <span className="ec-capability-short">{compactKind}</span>
-                            </>
-                          ) : (
-                            kindMeta[item.kind].label
-                          )}
-                        </td>
-                        <td className="ec-address">
-                          <code title={item.target}>{item.target}</code>
-                          <small>
-                            {item.protocol === "grpc" ? "gRPC" : item.protocol.toUpperCase()} · {item.api}
-                          </small>
-                        </td>
-                        <td className="ec-status" aria-busy={checking}>
-                          <span className={`status-chip engine-${status}`}>{label}</span>
-                          <small>
-                            {!item.enabled ? (
-                              "未参与检查"
-                            ) : item.status_observed_at ? (
-                              <time dateTime={item.status_observed_at}>{checkDateLabel(item.status_observed_at)}</time>
+              <div className="ec-records">
+                <table className="ec-table" aria-label="引擎列表" ref={table}>
+                  <colgroup>
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                    <col />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col">服务实例</th>
+                      <th scope="col">处理能力</th>
+                      <th scope="col" className="ec-address">
+                        连接 / 接口
+                      </th>
+                      <th scope="col">最近检查结果</th>
+                      <th scope="col">引用</th>
+                      <th scope="col">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((item) => {
+                      const activity = probes[item.id];
+                      const checking = activity === "checking";
+                      const status = !item.enabled ? "disabled" : checking ? "checking" : activity ? "unhealthy" : item.status;
+                      const label = !item.enabled ? statusLabel(item) : checking ? "检测中" : (activity?.label ?? statusLabel(item));
+                      const compactKind = compactKinds[item.kind];
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            <Link
+                              className="ec-name"
+                              aria-label={item.name}
+                              title={item.name}
+                              to={engineDetailHref(item.id)}
+                              onClick={(event) => followDetail(event, engineDetailHref(item.id))}
+                            >
+                              <EngineKindIcon kind={item.kind} />
+                              <span>
+                                <strong>{item.name}</strong>
+                                <small title={item.slug}>{item.slug}</small>
+                              </span>
+                            </Link>
+                          </td>
+                          <td className="ec-kind">
+                            {compactKind ? (
+                              <>
+                                <span className="ec-capability-long">{kindMeta[item.kind].label}</span>
+                                <span className="ec-capability-short">{compactKind}</span>
+                              </>
                             ) : (
-                              checkDateLabel(null)
+                              kindMeta[item.kind].label
                             )}
-                          </small>
-                        </td>
-                        <td className="ec-row-references">
-                          <Link
-                            className="mi-button mi-ghost"
-                            aria-label={`查看 ${item.name} 引用`}
-                            to={engineDetailHref(item.id, "references")}
-                            onClick={(event) => followDetail(event, engineDetailHref(item.id, "references"))}
-                          >
-                            查看
-                          </Link>
-                        </td>
-                        <td className="ec-row-actions">
-                          <div className="ec-row-action-buttons">
-                            <Button
-                              variant="ghost"
-                              aria-label={`编辑 ${item.name}`}
-                              disabled={batch || pending.has(item.id)}
-                              onClick={() => openEdit(item)}
+                          </td>
+                          <td className="ec-address">
+                            <code title={item.target}>{item.target}</code>
+                            <small>
+                              {protocolLabel(item.protocol)} · {item.api}
+                            </small>
+                          </td>
+                          <td className="ec-status" aria-busy={checking}>
+                            <span className={`status-chip engine-${status}`}>{label}</span>
+                            <small>
+                              {!item.enabled ? (
+                                "未参与检查"
+                              ) : item.status_observed_at ? (
+                                <time dateTime={item.status_observed_at}>{checkDateLabel(item.status_observed_at)}</time>
+                              ) : (
+                                checkDateLabel(null)
+                              )}
+                            </small>
+                          </td>
+                          <td className="ec-row-references">
+                            <Link
+                              className="mi-button mi-ghost"
+                              aria-label={`查看 ${item.name} 引用`}
+                              to={engineDetailHref(item.id, "references")}
+                              onClick={(event) => followDetail(event, engineDetailHref(item.id, "references"))}
                             >
-                              编辑
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              aria-label={`复检 ${item.name}`}
-                              disabled={batch || pending.has(item.id) || !item.enabled}
-                              title={!item.enabled ? "引擎已停用，无法复检" : undefined}
-                              onClick={() => void probe(item)}
-                            >
-                              复检
-                            </Button>
-                            <RowDeleteMenu
-                              name={item.name}
-                              disabled={batch || pending.has(item.id)}
-                              listHeading={headingRef}
-                              onDelete={() => remove(item)}
-                              onError={setDeleteError}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                              查看
+                            </Link>
+                          </td>
+                          <td className="ec-row-actions">
+                            <div className="ec-row-action-buttons">
+                              <Button
+                                variant="ghost"
+                                aria-label={`编辑 ${item.name}`}
+                                disabled={batch || pending.has(item.id)}
+                                onClick={() => openEdit(item)}
+                              >
+                                编辑
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                aria-label={`复检 ${item.name}`}
+                                disabled={batch || pending.has(item.id) || !item.enabled}
+                                title={!item.enabled ? "引擎已停用，无法复检" : undefined}
+                                onClick={() => void probe(item)}
+                              >
+                                复检
+                              </Button>
+                              <RowDeleteMenu
+                                name={item.name}
+                                disabled={batch || pending.has(item.id)}
+                                listHeading={headingRef}
+                                onDelete={() => remove(item)}
+                                onError={setDeleteError}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
               <footer className="ec-table-footer">
-                <span>{filtered.length} 个服务实例</span>
-                <span>检查范围：已启用引擎</span>
+                <span aria-live="polite">{start + 1}–{start + visible.length} / {filtered.length} 个服务实例</span>
+                {pages > 1 && (
+                  <nav className="ec-pagination" aria-label="引擎分页">
+                    <Button variant="ghost" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+                      上一页
+                    </Button>
+                    <ChoiceField
+                      label="跳转页码"
+                      hideLabel
+                      value={String(currentPage)}
+                      onValueChange={value => setPage(Number(value))}
+                      options={Array.from({ length: pages }, (_, i) => ({ value: String(i + 1), label: `${i + 1} / ${pages}` }))}
+                    />
+                    <Button variant="ghost" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>
+                      下一页
+                    </Button>
+                  </nav>
+                )}
               </footer>
-              {pages > 1 && (
-                <nav className="ec-pagination" aria-label="引擎分页">
-                  <Button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
-                    上一页
-                  </Button>
-                  <span>
-                    第 {currentPage} / {pages} 页
-                  </span>
-                  <Button disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>
-                    下一页
-                  </Button>
-                </nav>
-              )}
             </>
           )}
         </>

@@ -1,6 +1,7 @@
-import { Button, Checkbox, TextField, ViewSwitcher } from "@eacsu/mina-ui";
+import { Button, Checkbox, EventLog, TextField, ViewSwitcher } from "@eacsu/mina-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { ChoiceField } from "./ChoiceField";
 import { errorMessage } from "../api/client";
 import type { AudioHarnessApi, RealtimeSessionKind } from "../api/types";
 import { PcmPlayer, startMicrophone, type MicrophoneCapture } from "../realtimeAudio";
@@ -20,9 +21,8 @@ interface Props {
 interface EventLine {
   id: string;
   type: string;
-  time: string;
+  receivedAt: number;
   detail: string;
-  count: number;
 }
 
 export interface StreamEventSummary {
@@ -373,20 +373,18 @@ function displayMs(value: number | undefined, waiting: string): string {
 export function realtimeSessionUpdate(
   workflowKind: RealtimeSessionKind,
   model: string,
+  softPrompt?: string | null,
 ) {
+  const agent = workflowKind === "voice_agent";
+  const transcription = {
+    ...(!agent && { model }),
+    ...(softPrompt !== undefined && { soft_prompt: softPrompt }),
+  };
   return {
     type: "session.update",
     session: {
-      type: workflowKind === "voice_agent" ? "realtime" : "transcription",
-      ...(workflowKind === "transcription"
-        ? {
-            audio: {
-              input: {
-                transcription: { model },
-              },
-            },
-          }
-        : {}),
+      type: agent ? "realtime" : "transcription",
+      ...((!agent || softPrompt !== undefined) && { audio: { input: { transcription } } }),
     },
   };
 }
@@ -472,20 +470,14 @@ export function backendCancelEvent() {
   return { type: "x_aha.agent_backend.cancel" };
 }
 
-export function appendGroupedEvent(
-  current: EventLine[],
-  event: EventLine,
-): EventLine[] {
-  const first = current[0];
-  if (first?.type === event.type) {
-    return [{ ...first, detail: event.detail, count: first.count + 1 }, ...current.slice(1)];
-  }
-  return [event, ...current].slice(0, 100);
-}
-
 export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason, desktopLayout = false, nodeCount, headerAction }: Props) {
   const [protocol, setProtocol] = useState<"wss" | "webrtc">("wss");
   const [ahaEnabled, setAhaEnabled] = useState(workflowKind === "transcription");
+  const [promptMode, setPromptMode] = useState("inherit");
+  const [promptName, setPromptName] = useState("");
+  const promptOverride = !ahaEnabled || promptMode === "inherit" ? undefined : promptMode === "clear" ? null : promptName;
+  const promptInvalid = typeof promptOverride === "string" && !/^[^\s<>]+$/.test(promptOverride);
+  const sessionUpdate = realtimeSessionUpdate(workflowKind, model, promptOverride);
   const [connection, setConnection] = useState<"idle" | "connecting" | "connected" | "error">("idle");
   const [notice, setNotice] = useState("等待开始测试");
   const [transcriptView, setTranscriptView] = useState<TranscriptView>(EMPTY_TRANSCRIPT_VIEW);
@@ -523,13 +515,13 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
     setEventTotal((current) => current + 1);
     setStreamSummaries((current) => updateStreamSummaries(current, event, time));
     if (isStreamSummaryEvent(type)) return;
-    setEvents((current) => appendGroupedEvent(current, {
+    const line = {
       id: String(event.event_id ?? `${event.type}-${performance.now()}`),
       type,
-      time,
+      receivedAt: Date.now(),
       detail: eventDetail(event),
-      count: 1,
-    }));
+    };
+    setEvents(current => [...current.slice(-99), line]);
   };
 
   const sendClientEvent = (event: Record<string, unknown>): boolean => {
@@ -771,12 +763,12 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
     await new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(url);
       socketRef.current = socket;
-      socket.onopen = () => {
-        socket.send(JSON.stringify(realtimeSessionUpdate(workflowKind, model)));
-        resolve();
-      };
+      const timer = window.setTimeout(() => reject(new Error("等待会话配置确认超时")), 15000);
+      socket.onopen = () => socket.send(JSON.stringify(sessionUpdate));
       socket.onerror = () => reject(new Error("WSS 握手失败，请检查 TLS、路由和发布状态"));
       socket.onclose = (event) => {
+        window.clearTimeout(timer);
+        reject(new Error(`会话配置前连接已关闭（${event.code}）`));
         if (!stoppingRef.current && socketRef.current === socket) {
           setConnection("error");
           const reason = ({ 4404: "Realtime model 路由不存在", 4409: "路由目标尚未发布", 4429: "会话容量已满" } as Record<number, string>)[event.code];
@@ -784,7 +776,15 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
         }
       };
       socket.onmessage = (message) => {
-        try { handleServerEvent(JSON.parse(String(message.data)) as Record<string, unknown>); } catch { setNotice("收到无法解析的服务端事件"); }
+        try {
+          const event = JSON.parse(String(message.data)) as Record<string, unknown>;
+          handleServerEvent(event);
+          if (event.type === "session.updated" || event.type === "error") {
+            window.clearTimeout(timer);
+            if (event.type === "session.updated") resolve();
+            else reject(new Error((event.error as { message?: string })?.message ?? "会话配置失败"));
+          }
+        } catch { setNotice("收到无法解析的服务端事件"); }
       };
     });
     microphoneRef.current = await startMicrophone((audio) => {
@@ -799,7 +799,6 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
     peerRef.current = peer;
     const channel = peer.createDataChannel("oai-events");
     dataChannelRef.current = channel;
-    channel.onopen = () => channel.send(JSON.stringify(realtimeSessionUpdate(workflowKind, model)));
     channel.onmessage = (message) => {
       try { handleServerEvent(JSON.parse(String(message.data)) as Record<string, unknown>); } catch { setNotice("收到无法解析的 DataChannel 事件"); }
     };
@@ -823,6 +822,7 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
     if (!peer.localDescription) throw new Error("浏览器没有生成 WebRTC offer");
     const form = new FormData();
     form.set("sdp", peer.localDescription.sdp);
+    form.set("session", JSON.stringify(sessionUpdate.session));
     const response = await fetch(endpoint, { method: "POST", credentials: "same-origin", body: form });
     if (!response.ok) {
       const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
@@ -832,7 +832,7 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
   };
 
   const start = async () => {
-    if (!canTest) return;
+    if (!canTest || promptInvalid) return;
     stoppingRef.current = false;
     setConnection("connecting");
     setNotice("正在连接模型并检查麦克风");
@@ -860,9 +860,11 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
       const endpoint = realtimeEndpoint(protocol, workflowKind, model, ahaEnabled);
       if (protocol === "wss") await connectWss(endpoint);
       else await connectWebRtc(endpoint);
+      if (stoppingRef.current) return;
       setConnection("connected");
       setNotice(`${protocol === "wss" ? "WSS" : "WebRTC"} 已连接，请开始说话`);
     } catch (reason) {
+      if (stoppingRef.current) return;
       await stop();
       setConnection("error");
       setNotice(errorMessage(reason, "实时测试连接失败。"));
@@ -926,13 +928,33 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
             <Checkbox checked={ahaEnabled} disabled={connectionLocked} onChange={(event) => setAhaEnabled(event.target.checked)} />
             <span>启用 AHA 扩展协议</span>
           </label>
+          {ahaEnabled && (
+            <div className="test-prompt-options">
+              <ChoiceField
+                label="软提示词" value={promptMode} disabled={connectionLocked}
+                options={[
+                  { value: "inherit", label: "跟随节点" },
+                  { value: "custom", label: "指定名称" },
+                  { value: "clear", label: "清除" },
+                ]}
+                onValueChange={setPromptMode}
+              />
+              {promptMode === "custom" && (
+                <TextField
+                  label="软提示词名称" placeholder="例如 names" disabled={connectionLocked}
+                  value={promptName} onChange={event => setPromptName(event.target.value)}
+                  error={promptName && promptInvalid ? "名称不能包含空白字符或尖括号。" : undefined}
+                />
+              )}
+            </div>
+          )}
         </div>
         {!agentDesktop && testStatus}
         {!canTest && <div className="alert alert-warning">{blockedReason ?? "请先完成配置并发布资源。"}</div>}
         <div className="panel-actions">
           <Button
             variant="primary"
-            disabled={!canTest || connectionLocked}
+            disabled={!canTest || connectionLocked || promptInvalid}
             title={!canTest ? blockedReason : undefined}
             onClick={() => void start()}
           >
@@ -1223,16 +1245,7 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
         <summary>
           协议事件 <span>{eventTotal}</span>
         </summary>
-        <div>
-          {events.map((event) => (
-            <div className="event-row" key={event.id}>
-              <time>{event.time}</time>
-              <code>{event.type}</code>
-              {event.count > 1 && <b>×{event.count}</b>}
-              <span>{event.detail}</span>
-            </div>
-          ))}
-        </div>
+        <EventLog events={events} renderEvent={event => <span>{event.detail}</span>} />
       </details>
     </div>
   );

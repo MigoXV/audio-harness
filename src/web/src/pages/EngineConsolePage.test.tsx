@@ -75,6 +75,9 @@ describe("engine management and diagnostics", () => {
     const asr = capabilities.getByRole("button", { name: /^语音识别/ });
     const status = screen.getByRole("combobox", { name: "引擎状态" });
     expect(all).toHaveTextContent("全部19");
+    for (const kind of ["vad", "asr", "llm", "tts", "embedding", "diarization", "denoise"]) {
+      expect(all.parentElement!.querySelector(`.ec-icon-${kind}`)).toHaveAttribute("aria-hidden", "true");
+    }
     expect(asr).toHaveTextContent(/18$/);
     expect(openChoices(status).getAllByRole("option").map(option => option.textContent)).toEqual(["全部状态", "检测通过", "异常", "未探测", "已停用"]);
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
@@ -93,6 +96,7 @@ describe("engine management and diagnostics", () => {
     expect(screen.getByText("19 个引擎")).toBeVisible();
     expect(all).toHaveAttribute("aria-pressed", "true");
     expect(status).toHaveTextContent("全部状态");
+    choose(screen.getByRole("combobox", { name: "跳转页码" }), "3 / 3");
     expect(screen.getByRole("button", { name: "复检 引擎 18" })).toBeDisabled();
 
     fireEvent.click(asr);
@@ -152,7 +156,7 @@ describe("engine management and diagnostics", () => {
     await screen.findByRole("link", { name: asset.name });
     fireEvent.click(screen.getByRole("button", { name: "注册引擎" }));
     const dialog = screen.getByRole("dialog", { name: "接入推理服务" });
-    expect(within(dialog).getByRole("textbox", { name: "接入接口" })).toHaveAttribute("readonly");
+    expect(within(dialog).getByRole("combobox", { name: "接入接口" })).toHaveTextContent("UxSpeech · gRPC");
     fill(dialog, /^显示名称/, "New ASR");
     fill(dialog, /^Slug/, "");
     fill(dialog, /^服务地址/, "localhost:50051");
@@ -269,13 +273,42 @@ describe("engine management and diagnostics", () => {
     expect(screen.queryByText(/全部复检完成/)).not.toBeInTheDocument();
     expect(api.listEngines).toHaveBeenCalledTimes(2);
   });
-  it("reads beyond 200 and 500 assets, paginates 50 rows and searches the full catalog", async () => {
+  it("fits only complete rows below the header and keeps the page when returning from details", async () => {
+    const area = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(300);
+    const header = vi.spyOn(HTMLTableSectionElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+    const row = vi.spyOn(HTMLTableRowElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 960, 72));
+    try {
+      const items = Array.from({ length: 7 }, (_, i) => ({ ...asset, id: `engine-${i}`, name: `引擎 ${i}` }));
+      const { typed } = fixture(items);
+      const { router } = setup(typed);
+      expect(await screen.findByText("1–3 / 7 个服务实例")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+      expect(screen.getByText("4–6 / 7 个服务实例")).toBeVisible();
+      await details("引擎 4");
+      await router.navigate(-1);
+      expect(await screen.findByText("4–6 / 7 个服务实例")).toBeVisible();
+      expect(screen.getByRole("link", { name: "引擎 4" })).toHaveFocus();
+    } finally {
+      row.mockRestore();
+      header.mockRestore();
+      area.mockRestore();
+    }
+  });
+  it("paginates the full catalog, jumps to a page and searches beyond 500 assets", async () => {
     const many = Array.from({ length: 501 }, (_, i) => ({ ...asset, id: `id-${i}`, slug: `engine-${i}`, name: `引擎 ${i}` }));
     const { api, typed } = fixture(many); setup(typed);
-    await screen.findByText("501 个引擎 · 第 1 / 11 页");
+    await screen.findByText("501 个引擎");
+    const pages = screen.getByRole("combobox", { name: "跳转页码" });
+    expect(pages).toHaveTextContent("1 / 63");
+    expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
     expect(api.listEngines).toHaveBeenNthCalledWith(2, { limit: 500, offset: 500 }, expect.any(AbortSignal));
-    expect(screen.getAllByRole("button", { name: /^编辑 引擎/ })).toHaveLength(50);
-    fireEvent.click(screen.getByRole("button", { name: "下一页" })); expect(screen.getByText("501 个引擎 · 第 2 / 11 页")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /^编辑 引擎/ })).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+    expect(pages).toHaveTextContent("2 / 63");
+    expect(screen.getByText("9–16 / 501 个服务实例")).toBeVisible();
+    choose(pages, "63 / 63");
+    expect(screen.getByRole("link", { name: "引擎 500" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("搜索引擎"), { target: { value: "  engine-500  " } });
     expect(screen.getByRole("link", { name: "引擎 500" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "引擎 0" })).not.toBeInTheDocument();
@@ -346,14 +379,14 @@ describe("engine management and diagnostics", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "推理引擎" })).toHaveFocus());
   });
   it("moves to the preceding page after deleting the last row of a later page", async () => {
-    const items = Array.from({ length: 51 }, (_, index) => ({ ...asset, id: `engine-${index}`, name: `引擎 ${index}` }));
+    const items = Array.from({ length: 9 }, (_, index) => ({ ...asset, id: `engine-${index}`, name: `引擎 ${index}` }));
     const { typed } = fixture(items);
     setup(typed);
     fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
-    fireEvent.keyDown(screen.getByRole("button", { name: "引擎 50的更多操作" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "引擎 8的更多操作" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
     expect(await screen.findByRole("link", { name: "引擎 0" })).toBeVisible();
-    expect(screen.getByText("50 个引擎")).toBeVisible();
+    expect(screen.getByText("8 个引擎")).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "引擎分页" })).not.toBeInTheDocument();
   });
   it("groups secondary actions behind the button and closes the menu on Escape and outside click", async () => {

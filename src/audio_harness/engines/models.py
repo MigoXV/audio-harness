@@ -19,6 +19,7 @@ class EngineKind(str, Enum):
 class EngineApi(str, Enum):
     UX_DENOISE = "ux_denoise"
     UX_SPEECH = "ux_speech"
+    AHA_REALTIME_ASR = "aha_realtime_asr"
     UX_VAD = "ux_vad"
     RESPONSES = "responses"
     QWEN_TTS_DUPLEX = "qwen_tts_duplex"
@@ -31,6 +32,7 @@ class EngineApi(str, Enum):
 
 class EngineProtocol(str, Enum):
     GRPC = "grpc"
+    WEBSOCKET = "websocket"
     HTTPS = "https"
     DUMMY = "dummy"
 

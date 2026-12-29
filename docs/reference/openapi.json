@@ -3713,6 +3713,18 @@
             "type": "boolean",
             "title": "Remove Punctuation",
             "default": false
+          },
+          "soft_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[^\\s<>]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soft Prompt"
           }
         },
         "additionalProperties": false,
@@ -3841,6 +3853,13 @@
                 "type": "null"
               }
             ]
+          },
+          "accepted_apis": {
+            "items": {
+              "$ref": "#/components/schemas/EngineApi"
+            },
+            "type": "array",
+            "title": "Accepted Apis"
           },
           "required_capability": {
             "anyOf": [
@@ -4839,6 +4858,7 @@
         "enum": [
           "ux_denoise",
           "ux_speech",
+          "aha_realtime_asr",
           "ux_vad",
           "responses",
           "qwen_tts_duplex",
@@ -5359,6 +5379,7 @@
         "type": "string",
         "enum": [
           "grpc",
+          "websocket",
           "https",
           "dummy"
         ],

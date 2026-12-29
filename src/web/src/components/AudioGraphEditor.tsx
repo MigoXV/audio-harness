@@ -1,5 +1,7 @@
 import { Button, CardGrid, ConfirmDialog, Dialog, Group, IconButton, Popover, ResourceCard, ScrollArea, SearchInput, TextField, Toast, Toolbar, Tooltip } from "@eacsu/mina-ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { errorMessage } from "../api/client";
 import { Link } from "react-router-dom";
 import {
   addEdge,
@@ -29,7 +31,7 @@ import type {
   EngineAsset,
   GraphDiagnostic,
   NodePosition,
-  VectorSpace,
+  AudioHarnessApi,
 } from "../api/types";
 import { layoutAudioGraph, needsAutoLayout, routeAudioGraphPaths } from "./audioGraphLayout";
 import { workflowPortPresentation as portMeta, WORKFLOW_PORT_FAMILIES, type WorkflowPortFamily } from "./workflowPortPresentation";
@@ -55,7 +57,7 @@ interface Props {
   document: AudioWorkflowDocument;
   nodeTypes: AudioNodeType[];
   engines: EngineAsset[];
-  vectorSpaces?: VectorSpace[];
+  vectorApi: Pick<AudioHarnessApi, "getVectorInfrastructure" | "listVectorSpaces">;
   diagnostics: GraphDiagnostic[];
   desktopLayout: boolean;
   sidebarOpen: boolean;
@@ -87,7 +89,7 @@ function AudioGraphEditorInner({
   document,
   nodeTypes,
   engines,
-  vectorSpaces = [],
+  vectorApi,
   diagnostics,
   desktopLayout,
   sidebarOpen,
@@ -262,6 +264,18 @@ function AudioGraphEditorInner({
   }, [fitCanvas, initialEdges, initialNodes, rerouteAfterRender]);
 
   const selected = document.nodes.find((node) => node.id === selectedId) ?? null;
+  const editing = nodeDraft ?? selected;
+  const needsSpaces = editing?.kind === "vector_search" && editing.config.execution !== "dummy";
+  const spaces = useQuery({
+    queryKey: ["workflow-voiceprint-spaces"],
+    enabled: needsSpaces || pendingTemplate === "meeting_streaming" || pendingTemplate === "voice_agent",
+    queryFn: async ({ signal }) => {
+      const infrastructure = await vectorApi.getVectorInfrastructure(signal);
+      return infrastructure.configured ? vectorApi.listVectorSpaces(signal) : [];
+    },
+  });
+  const vectorSpaces = spaces.data ?? [];
+  const vectorError = needsSpaces && spaces.isError ? errorMessage(spaces.error, "向量空间读取失败。") : undefined;
   const selectedSpec = selected ? specs.get(selected.kind) : undefined;
   const selectedGraphNode = flowNodes.find((node) => node.id === selectedId) ?? initialNodes.find((node) => node.id === selectedId);
   const inspectorOpen = selectedGraphNode != null;
@@ -686,7 +700,7 @@ function AudioGraphEditorInner({
 
   const draftSpec = nodeDraft && specs.get(nodeDraft.kind);
   const nodeSetup = nodeDraft && draftSpec && <WorkflowNodeSetup
-    key={nodeDraft.kind} draft={nodeDraft} spec={draftSpec} engines={engines} vectorSpaces={vectorSpaces}
+    key={nodeDraft.kind} draft={nodeDraft} spec={draftSpec} engines={engines} vectorSpaces={vectorSpaces} vectorError={vectorError}
     desktop={desktopLayout} onBack={returnToNodePicker} onClose={closeNodeSetup} onAdd={addNode}
   />;
 
@@ -973,7 +987,7 @@ function AudioGraphEditorInner({
             selected && selectedSpec ? (
               <>
                 <TextField label="节点 ID" value={selected.id} disabled />
-                <WorkflowNodeParameters node={selected} vectorSpaces={vectorSpaces} onChange={updateNode} />
+                <WorkflowNodeParameters node={selected} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={updateNode} />
                 {selectedSpec.required_api != null && <EngineDetailLink engineId={selected.engine_id} />}
                 <Button
                   variant="ghost"

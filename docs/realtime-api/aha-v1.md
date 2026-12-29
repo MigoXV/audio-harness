@@ -13,6 +13,24 @@ AHA v1 为 OpenAI Realtime 事件流追加 Audio Harness 特有的中间转写�
 
 所有事件都带服务端唯一 `event_id`。带 `item_id` 的事件与同一轮 OpenAI speech/transcription item 对齐；除 `x_aha.vad.progress.processed_audio_ms` 外，毫秒时间均为会话输入音频的绝对时间。
 
+## 会话软提示词
+
+使用 `x_aha=v1` 的 WebSocket 或 WebRTC 转写及智能体会话支持 `session.audio.input.transcription.soft_prompt`。以下示例为转写首包，`default-audio` 对应已发布工作流的 Slug。
+
+```json
+{"type":"session.update","session":{"type":"transcription","audio":{"input":{"transcription":{"model":"default-audio","soft_prompt":"names"}}}}}
+```
+
+首次省略时使用每个 ASR 节点各自的默认名称。后续更新省略字段会保留当前选择。传入名称会覆盖本次会话内所有 ASR 节点，显式传入 `null` 会清除提示词并忽略节点默认值。名称不得为空或包含空白字符、尖括号。
+
+智能体会话沿用已发布模型，只允许在转写设置中修改软提示词。例如清除时发送以下事件。
+
+```json
+{"type":"session.update","session":{"type":"realtime","audio":{"input":{"transcription":{"soft_prompt":null}}}}}
+```
+
+WebSocket 等待 `session.updated` 后发送音频。WebRTC 可在建连表单的 `session` 字段直接传入上述事件的内部会话对象。更改前请显式提交或清空输入缓冲区。名称格式错误时配置保持原值，引擎是否已加载该名称在实际识别时验证。
+
 ## 事件总表
 
 | 事件 | 产生条件 | 失败影响 |

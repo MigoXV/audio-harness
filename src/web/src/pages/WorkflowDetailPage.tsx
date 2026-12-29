@@ -12,7 +12,6 @@ import type {
   AudioWorkflowRevision,
   AudioWorkflowValidation,
   EngineAsset,
-  VectorSpace,
 } from "../api/types";
 import { AudioGraphEditor } from "../components/AudioGraphEditor";
 import { BuildDiscardDialog } from "../components/BuildDiscardDialog";
@@ -92,8 +91,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
   const setValidation = useCallback((validation: AudioWorkflowValidation) => {
     queryClient.setQueryData<WorkflowWorkbench>(workbenchKey, (current) => current && { ...current, validation, validationError: undefined });
   }, [queryClient, workbenchKey]);
-  const [vectorSpaces, setVectorSpaces] = useState<VectorSpace[]>([]);
-  const [vectorWarning, setVectorWarning] = useState<string | null>(null);
+
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [discardOpen, setDiscardOpen] = useState(false);
   const [validating, setValidating] = useState(false);
@@ -131,27 +129,6 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
     const timer = window.setTimeout(() => void load(), 0);
     return () => { window.clearTimeout(timer); draftRequest.current?.abort(); };
   }, [load, refreshVersion]);
-  useEffect(() => {
-    if (!workbenchReady) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      setVectorSpaces([]); setVectorWarning(null);
-      if (typeof api.listVectorSpaces !== "function") return;
-      try {
-        const infrastructure = await api.getVectorInfrastructure();
-        if (cancelled) return;
-        if (!infrastructure.configured) {
-          setVectorWarning("尚未配置向量存储，向量检索相关功能暂不可用；仍可编辑和保存工作流。");
-          return;
-        }
-        const spaces = await api.listVectorSpaces();
-        if (!cancelled) setVectorSpaces(spaces);
-      } catch (reason) {
-        if (!cancelled) setVectorWarning(`向量空间读取失败：${errorMessage(reason, "向量存储不可用。")} 仍可编辑和保存工作流。`);
-      }
-    }, 0);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [api, workbenchReady, refreshVersion]);
   useLayoutEffect(() => {
     const page = window.document.scrollingElement ?? window.document.documentElement;
     page.scrollTop = 0;
@@ -296,11 +273,6 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
           </Button>
         </div>
       )}
-      {vectorWarning && !flatAccess && (
-        <div className="builder-sidebar-alert alert alert-warning" role="status">
-          {vectorWarning}
-        </div>
-      )}
       {saveState === "conflict" && (
         <div className="builder-sidebar-alert alert alert-warning">
           <strong>服务器草稿已更新</strong>
@@ -380,7 +352,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
     <div className="panel-actions">{publishButton}{publishBlocked && <span className="blocking-reason">{publishBlocked}</span>}</div>
   </section>;
   const overview = tab === "overview";
-  const hasNotices = Boolean(noticeError || (!flatAccess && vectorWarning) || saveState === "conflict");
+  const hasNotices = Boolean(noticeError || saveState === "conflict");
   const revisions = workbench?.revisions ?? [];
 
   return (
@@ -470,7 +442,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
             document={document}
             nodeTypes={workbench.nodeTypes}
             engines={workbench.engines}
-            vectorSpaces={vectorSpaces}
+            vectorApi={api}
             diagnostics={workbench.validation.diagnostics}
             desktopLayout={desktopBuild}
             sidebarOpen={sidebarOpen}

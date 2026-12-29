@@ -1,3 +1,4 @@
+import { ColumnTable } from "@eacsu/mina-charts";
 import { Button, Loading } from "@eacsu/mina-ui";
 import { useQuery } from "@tanstack/react-query";
 
@@ -59,34 +60,19 @@ export function RuntimePage({ api, refreshVersion }: Props) {
               <p>当前活动数量、容量与本次运行的累计拒绝次数。</p>
             </div>
           </div>
-          <table className="runtime-capacity-table">
-            <thead>
-              <tr>
-                <th scope="col">通道</th>
-                <th scope="col">活动 / 容量</th>
-                <th scope="col">拒绝记录</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(
-                [
-                  ["realtime", "Realtime"],
-                  ["webrtc", "WebRTC"],
-                  ["asr", "语音识别"],
-                  ["responses", "Responses"],
-                  ["tts", "语音合成"],
-                ] as const
-              ).map(([key, label]) => (
-                <tr key={key}>
-                  <th scope="row">{label}</th>
-                  <td>
-                    {runtime[key].active} / {runtime[key].capacity}
-                  </td>
-                  <td>累计拒绝 {runtime[key].rejected}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ColumnTable
+            label="运行容量"
+            rows={([
+              ["realtime", "Realtime"], ["webrtc", "WebRTC"], ["asr", "语音识别"],
+              ["responses", "Responses"], ["tts", "语音合成"],
+            ] as const).map(([key, label]) => ({ key, label, ...runtime[key] }))}
+            rowKey={row => row.key}
+            columns={[
+              { id: "channel", label: "通道", value: row => row.label, pinned: true },
+              { id: "capacity", label: "活动 / 容量", value: row => row.active, render: row => `${row.active} / ${row.capacity}` },
+              { id: "rejected", label: "拒绝记录", value: row => row.rejected, render: row => `累计拒绝 ${row.rejected}` },
+            ]}
+          />
         </section>
       )}
     </main>

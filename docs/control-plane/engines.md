@@ -7,7 +7,8 @@ Engine Asset 描述一个可连接的推理服务。Workflow/Agent 发布时会�
 | `kind` | `api` | `protocol` | 用途 |
 | --- | --- | --- | --- |
 | `denoise` | `ux_denoise` | `grpc` | 在线同步降噪 |
-| `asr` | `ux_speech` | `grpc` | ASR |
+| `asr` | `ux_speech` | `grpc` | UxSpeech 语音识别 |
+| `asr` | `aha_realtime_asr` | `websocket` | Qwen ASR 的 AHA Realtime WebSocket |
 | `vad` | `ux_vad` | `grpc` | 物理或语义 VAD |
 | `llm` | `responses` | `https` | OpenAI-compatible Responses |
 | `tts` | `qwen_tts_duplex` | `grpc` | 双工 TTS |
@@ -22,7 +23,7 @@ Engine Asset 描述一个可连接的推理服务。Workflow/Agent 发布时会�
 | --- | --- |
 | `slug` | 1..100，唯一，小写 kebab-case |
 | `name` | 1..200 |
-| `target` | gRPC 为 `host:port`；Responses 为 HTTP(S) base URL 或以 `/responses` 结尾的 URL |
+| `target` | gRPC 为 `host:port`，AHA 为不含凭证的 `ws://` 或 `wss://` 地址，Responses 为 HTTP(S) base URL 或以 `/responses` 结尾的 URL |
 | `connect_timeout_seconds` | `> 0`，默认 `10` |
 | `request_timeout_seconds` | 可空；设置时必须 `> 0` |
 | `credential_env` | 环境变量名；仅 Responses 适配器读取 |
@@ -98,6 +99,21 @@ Responses 引擎示例：
 内置单说话人分离与聚类在[工作流节点](workflows.md#节点和端口)中配置。
 列表、导出和批量复检只处理外部服务。导入旧目录时会跳过有效的 `dummy_diarize` 和 `dummy_clustering` 条目，
 响应中的 `skipped_builtin` 为跳过的条目数。
+
+### Qwen ASR 的 AHA 接口
+
+```json
+{
+  "slug": "qwen-asr-aha",
+  "name": "Qwen ASR Realtime",
+  "kind": "asr",
+  "api": "aha_realtime_asr",
+  "protocol": "websocket",
+  "target": "ws://127.0.0.1:50052"
+}
+```
+
+注册时使用 Qwen ASR 的 HTTP 服务端口。已有 UxSpeech 引擎继续使用原有 gRPC 端口。变更引擎后重新发布工作流，已有活动版本仍使用保存的引擎快照。
 
 ## 探测与模型发现
 

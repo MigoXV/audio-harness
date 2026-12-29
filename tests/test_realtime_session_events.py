@@ -1706,3 +1706,80 @@ async def test_unfinished_items_fail_once_and_commit_remains_correlated(failure)
     if failure == "timeout":
         assert any(e["type"] == "error" and e["error"].get("event_id") == "finish-failure" for e in emitted)
     await session.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("agent", [False, True])
+async def test_soft_prompt_patch_is_atomic_and_does_not_unlock_agent_model(agent):
+    emitted = []
+
+    async def send_event(event):
+        emitted.append(encode_server_event(event))
+
+    profile = _profile()
+    session = RealtimeTranscriptionSession(
+        send_event=send_event, session_service=object(), workflow_settings=_Settings(),
+        model="voice-agent", target=profile if agent else profile.audio_workflow,
+        inferencer_pool=FakePool(), aha_version="v1",
+    )
+
+    async def update(*, send_empty=False, **transcription):
+        payload = {"type": "realtime" if agent else "transcription"}
+        if transcription or send_empty:
+            payload["audio"] = {"input": {"transcription": transcription}}
+        await session.handle_client_event(decode_client_event({"type": "session.update", "session": payload}))
+        return emitted[-1]
+
+    try:
+        await session.start()
+        assert "soft_prompt" not in (emitted[0]["session"]["audio"]["input"].get("transcription") or {})
+        for change in ({"soft_prompt": "names"}, {}, {"send_empty": True}):
+            event = await update(**change)
+            assert event["type"] == "session.updated", event
+            assert event["session"]["audio"]["input"]["transcription"]["soft_prompt"] == "names"
+        for value in ("", "bad name", "<names>", 123):
+            event = await update(soft_prompt=value)
+            assert event["type"] == "error"
+            assert event["error"]["param"] == "session.audio.input.transcription.soft_prompt"
+        if agent:
+            assert (await update(model="other", soft_prompt="changed"))["type"] == "error"
+        assert (await update())["session"]["audio"]["input"]["transcription"]["soft_prompt"] == "names"
+        session._audio_started = True
+        assert (await update(soft_prompt=None))["error"]["code"] == "session_update_after_audio"
+        session._audio_started = False
+        for change in ({"soft_prompt": None}, {}, {"send_empty": True}):
+            event = await update(**change)
+            assert event["session"]["audio"]["input"]["transcription"]["soft_prompt"] is None
+    finally:
+        await session.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("agent", [False, True])
+@pytest.mark.parametrize("value", ["names", None])
+async def test_webrtc_initial_soft_prompt_applied_before_audio(agent, value):
+    from aha.contracts.protocol import AHA_REALTIME_SESSION_ADAPTER
+
+    profile = _profile()
+    initial = AHA_REALTIME_SESSION_ADAPTER.validate_python({
+        "type": "realtime" if agent else "transcription",
+        "audio": {"input": {"transcription": {"soft_prompt": value}}},
+    })
+    events = []
+
+    async def send_event(event):
+        events.append(encode_server_event(event))
+
+    kwargs = dict(
+        send_event=send_event, session_service=object(), workflow_settings=_Settings(),
+        model="voice-agent", target=profile if agent else profile.audio_workflow,
+        inferencer_pool=FakePool(), initial_session=initial,
+    )
+    with pytest.raises(ValueError, match="x_aha=v1"):
+        RealtimeTranscriptionSession(**kwargs)
+    session = RealtimeTranscriptionSession(**kwargs, aha_version="v1")
+    try:
+        await session.start()
+        assert events[0]["session"]["audio"]["input"]["transcription"]["soft_prompt"] == value
+    finally:
+        await session.close()

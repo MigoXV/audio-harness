@@ -67,7 +67,7 @@ globalStyle(`${workspace} .latency-grid`, { gap: "0 64px", margin: 0, padding: 0
 globalStyle(`${workspace} .metric-card`, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 46, padding: 0, border: 0, borderBottom: `1px solid ${vars.color.line}`, background: "transparent" });
 globalStyle(`${workspace} .metric-card span, ${workspace} .metric-card strong`, { fontSize: 13, fontWeight: 400 });
 globalStyle(`${workspace} .event-log`, { marginTop: 40, paddingTop: 20, borderTop: `1px solid ${vars.color.line}` });
-globalStyle(`${workspace} .event-log summary`, { padding: 0, fontSize: 14 });
+globalStyle(`${workspace} .event-log > summary`, { padding: 0, fontSize: 14 });
 globalStyle(`${workspace} .workflow-detail-layout .workbench-sidebar-footer`, { marginTop: "auto", padding: 0, position: "static", border: 0, background: "transparent" });
 globalStyle(`${workspace} .workbench-library-context`, { padding: "24px 20px 12px" });
 globalStyle(`${workspace} .workflow-builder .builder-back-link`, { margin: 0 });
@@ -125,7 +125,7 @@ globalStyle(`${phasePage} .workflow-sidebar-footer`, { borderTop: 0 });
 globalStyle(`${workspace}.workflow-section-page .workflow-context-facts`, { margin: 0, padding: 0, borderTop: 0 });
 globalStyle(`${phasePalette} .workflow-sidebar-footer .builder-save-state strong`, { color: vars.color.textMuted });
 globalStyle(`${phasePalette} .conversation-card .conversation-label`, { color: vars.color.text });
-globalStyle(`${phasePalette} .conversation-card [data-waiting], ${phasePalette} .metric-card [data-waiting], ${phasePalette} .event-log summary > span`, {
+globalStyle(`${phasePalette} .conversation-card [data-waiting], ${phasePalette} .metric-card [data-waiting], ${phasePalette} .event-log > summary > span`, {
   color: vars.color.textMuted,
 });
 
@@ -133,7 +133,7 @@ const testPage = `${workspace}.workflow-test-page`;
 globalStyle(`${testPage} .conversation-grid`, { borderBlock: 0 });
 globalStyle(`${testPage} .metric-card`, { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 100px)", borderBottom: 0 });
 globalStyle(`${testPage} .metric-card strong`, { marginTop: 0, overflowWrap: "anywhere" });
-globalStyle(`${testPage} .event-log, ${testPage} .event-log > div`, { borderTop: 0 });
+globalStyle(`${testPage} .event-log, ${testPage} .event-log > .mi-event-log`, { borderTop: 0 });
 
 const accessPage = `${workspace}.workflow-access-page`;
 globalStyle(`${accessPage} .workflow-release-facts, ${accessPage} .endpoint-examples label`, { borderBottom: 0 });

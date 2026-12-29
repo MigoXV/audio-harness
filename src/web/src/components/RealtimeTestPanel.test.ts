@@ -8,7 +8,6 @@ import {
   isResponseTextDelta,
   isStreamSummaryEvent,
   isTtsFirstAudio,
-  appendGroupedEvent,
   backendApprovalResponse,
   backendCancelEvent,
   backendQuestionResponse,
@@ -25,6 +24,13 @@ import {
 } from "./RealtimeTestPanel";
 
 describe("realtimeSessionUpdate", () => {
+  it.each(["transcription", "voice_agent"] as const)("can override or clear the %s prompt", kind => {
+    const required = kind === "transcription" ? { model: "test" } : {};
+    for (const soft_prompt of ["names", null]) {
+      expect(realtimeSessionUpdate(kind, "test", soft_prompt).session.audio?.input.transcription)
+        .toEqual({ ...required, soft_prompt });
+    }
+  });
   it("uses a transcription session for transcription workflows", () => {
     expect(realtimeSessionUpdate("transcription", "gpt-4o-transcribe")).toEqual({
       type: "session.update",
@@ -461,28 +467,6 @@ describe("nextTranscriptView", () => {
 
   it("still protects a newer interim transcript from an older completion", () => {
     expect(completedTranscriptIsSuperseded("item-1", "item-2", 1)).toBe(true);
-  });
-});
-
-describe("appendGroupedEvent", () => {
-  const line = (id: string, type: string) => ({
-    id,
-    type,
-    time: "12:00:00",
-    detail: id,
-    count: 1,
-  });
-
-  it("groups adjacent events of the same type and keeps the latest detail", () => {
-    expect(appendGroupedEvent([line("one", "response.output_text.delta")], line("two", "response.output_text.delta"))).toEqual([
-      { ...line("one", "response.output_text.delta"), detail: "two", count: 2 },
-    ]);
-  });
-
-  it("starts a new row when another event type interrupts the sequence", () => {
-    const first = appendGroupedEvent([], line("one", "a"));
-    const second = appendGroupedEvent(first, line("two", "b"));
-    expect(appendGroupedEvent(second, line("three", "a"))).toHaveLength(3);
   });
 });
 

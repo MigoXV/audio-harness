@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from time import perf_counter
 from typing import Any, Mapping
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from sqlalchemy import func, or_, select
@@ -141,7 +142,7 @@ class EngineCatalog:
     def _validate_asset_shape(asset: EngineAssetData) -> None:
         expected_apis = {
             EngineKind.DENOISE: EngineApi.UX_DENOISE,
-            EngineKind.ASR: EngineApi.UX_SPEECH,
+            EngineKind.ASR: (EngineApi.UX_SPEECH, EngineApi.AHA_REALTIME_ASR),
             EngineKind.VAD: EngineApi.UX_VAD,
             EngineKind.LLM: EngineApi.RESPONSES,
             EngineKind.TTS: EngineApi.QWEN_TTS_DUPLEX,
@@ -162,6 +163,7 @@ class EngineCatalog:
             )
         expected_protocol = {
             EngineApi.RESPONSES: EngineProtocol.HTTPS,
+            EngineApi.AHA_REALTIME_ASR: EngineProtocol.WEBSOCKET,
             EngineApi.DUMMY_DIARIZE: EngineProtocol.DUMMY,
             EngineApi.DUMMY_CLUSTERING: EngineProtocol.DUMMY,
         }.get(asset.api, EngineProtocol.GRPC)
@@ -171,6 +173,19 @@ class EngineCatalog:
                 f"{asset.api.value} 资产必须使用 "
                 f"{expected_protocol.value} 协议"
             )
+        if asset.api is EngineApi.AHA_REALTIME_ASR:
+            try:
+                url = urlsplit(asset.target)
+                valid = (
+                    url.scheme in {"ws", "wss"} and url.hostname
+                    and url.username is None and url.password is None
+                    and not url.fragment and url.port != 0
+                    and not any(char.isspace() for char in asset.target)
+                )
+            except ValueError:
+                valid = False
+            if not valid:
+                raise EngineShapeError("target", "请填写不含凭证的 ws:// 或 wss:// 地址")
         if asset.api is EngineApi.RESPONSES:
             if not asset.api_key and not asset.credential_env:
                 raise EngineShapeError(

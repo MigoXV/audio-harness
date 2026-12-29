@@ -100,6 +100,7 @@ class AudioNodeTypeRead(StrictSchema):
     kind: str
     display_name: str
     required_api: EngineApi | None
+    accepted_apis: list[EngineApi] = Field(default_factory=list)
     required_capability: str | None = None
     inputs: list[NodePortRead]
     outputs: list[NodePortRead]

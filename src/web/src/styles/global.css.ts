@@ -211,13 +211,8 @@ globalStyle(".stream-event-status", { borderRadius: vars.radius.pill, fontSize: 
 globalStyle(".stream-event-status-streaming", { color: vars.color.text, background: vars.color.warningSoft });
 globalStyle(".stream-event-status-completed", { color: vars.color.text, background: vars.color.successSoft });
 globalStyle(".event-log", { minWidth: 0, borderTop: `1px solid ${vars.color.lineStrong}` });
-globalStyle(".event-log summary", { padding: "16px 0", cursor: "pointer", fontWeight: 700 });
-globalStyle(".event-log > div", { overflowX: "auto", borderTop: `1px solid ${vars.color.line}` });
-globalStyle(".event-row", { display: "grid", gridTemplateColumns: "76px minmax(180px,.8fr) auto 1fr", gap: vars.space.x3, padding: "9px 0", borderBottom: `1px solid ${vars.color.line}`, fontSize: 12 });
-globalStyle(".event-row > *", { minWidth: 0 });
-globalStyle(".event-row code, .event-row span", { overflowWrap: "anywhere" });
-globalStyle(".event-row time, .event-row span", { color: vars.color.textMuted });
-globalStyle(".event-row b", { alignSelf: "start", borderRadius: vars.radius.pill, background: vars.color.accentSoft, color: vars.color.accent, fontSize: 12, padding: "1px 6px" });
+globalStyle(".event-log > summary", { padding: "16px 0", cursor: "pointer", fontWeight: 700 });
+globalStyle(".event-log > .mi-event-log", { overflowX: "auto", borderTop: `1px solid ${vars.color.line}` });
 globalStyle(".backend-runtime-panel, .backend-interaction-card", { padding: "18px 0", borderTop: `1px solid ${vars.color.lineStrong}` });
 globalStyle(".backend-runtime-panel > .panel-heading, .backend-question-card > .panel-heading", { paddingTop: 0 });
 globalStyle(".backend-runtime-details summary", { padding: "0 0 14px", borderBottom: `1px solid ${vars.color.line}` });
@@ -342,7 +337,6 @@ globalStyle(".recording-time.active i", { background: vars.color.danger, boxShad
 globalStyle(".vector-audio-selected, .vector-vad-audio", { display: "grid", gridTemplateColumns: "minmax(160px, .7fr) minmax(240px, 1fr)", alignItems: "center", gap: vars.space.x4, padding: vars.space.x3, border: `1px solid ${vars.color.line}`, borderRadius: vars.radius.sm, background: vars.color.surface });
 globalStyle(".vector-audio-selected span, .vector-vad-audio span", { minWidth: 0 });
 globalStyle(".vector-audio-selected strong, .vector-audio-selected small, .vector-vad-audio strong, .vector-vad-audio small", { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
-globalStyle(".vector-audio-selected audio, .vector-vad-audio audio", { width: "100%", height: 36 });
 globalStyle(".vector-vad-settings", { display: "grid", gap: vars.space.x3, padding: vars.space.x4, borderTop: `1px solid ${vars.color.line}`, background: vars.color.surface });
 globalStyle(".vector-vad-settings > label", { width: "min(360px, 100%)" });
 globalStyle(".vector-vad-processing", { color: vars.color.textMuted, fontSize: 12 });
@@ -632,10 +626,6 @@ globalStyle(".audio-canvas .react-flow__minimap", { "@media": { "screen and (max
 globalStyle(".voice-agent-node .audio-node-header small", { whiteSpace: "normal", overflowWrap: "anywhere" });
 globalStyle("*", { "@media": { "(prefers-reduced-motion: reduce)": { animation: "none !important", transition: "none !important", scrollBehavior: "auto" } } });
 globalStyle(".runtime-section", { marginTop: vars.space.x6, paddingTop: 0, scrollMarginTop: 80 });
-globalStyle(".runtime-capacity-table", { width: "100%", borderCollapse: "collapse", fontVariantNumeric: "tabular-nums" });
-globalStyle(".runtime-capacity-table th, .runtime-capacity-table td", { padding: "16px 8px", borderBottom: `1px solid ${vars.color.line}`, textAlign: "left", fontWeight: 400 });
-globalStyle(".runtime-capacity-table thead th", { fontSize: 12, color: vars.color.textMuted });
-globalStyle(".runtime-capacity-table tbody th", { fontWeight: 500 });
 globalStyle(".feature-metadata", { gridTemplateColumns: "minmax(160px, 240px) minmax(160px, 240px) minmax(160px, 240px) 112px", "@media": { "screen and (max-width: 1100px)": { gridTemplateColumns: "1fr 1fr" }, "screen and (max-width: 700px)": { gridTemplateColumns: "1fr" } } });
 
 // 六个桌面模块的正式稿共用轻量正文和章节层级。
@@ -652,7 +642,6 @@ globalStyle(".agent-backend-page .engine-health-summary strong", { fontSize: 18,
 globalStyle(".runtime-page .runtime-section", { borderTop: 0, marginTop: 24 });
 globalStyle(".runtime-page .runtime-section .panel-heading", { borderBottom: 0, padding: "0 0 24px" });
 globalStyle(".runtime-page .runtime-section + .runtime-section", { paddingTop: 24, borderTop: `1px solid ${vars.color.line}` });
-globalStyle(".runtime-page .runtime-capacity-table thead th", { paddingTop: 0 });
 
 globalStyle("input[type=checkbox], input[type=radio]", { accentColor: vars.color.accent });
 

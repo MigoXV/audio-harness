@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import numpy as np
@@ -410,6 +411,26 @@ def test_compiler_builds_typed_plan(assets: dict[str, EngineAssetData]) -> None:
     ]
 
 
+def test_aha_asr_is_validated_compiled_and_restored(assets: dict[str, EngineAssetData]) -> None:
+    from audio_harness.engines.catalog import EngineCatalog, EngineShapeError
+
+    engine = replace(
+        assets["asr-engine"], api=EngineApi.AHA_REALTIME_ASR,
+        protocol=EngineProtocol.WEBSOCKET, target="wss://asr.example/v1/realtime",
+    )
+    EngineCatalog._validate_asset_shape(engine)
+    for bad in ("localhost:50051", "ws://user:pass@host", "http://host", "ws://host:bad"):
+        with pytest.raises(EngineShapeError):
+            EngineCatalog._validate_asset_shape(replace(engine, target=bad))
+    with pytest.raises(EngineShapeError):
+        EngineCatalog._validate_asset_shape(replace(engine, protocol=EngineProtocol.GRPC))
+    assets["asr-engine"] = engine
+    plan = compile_audio_graph(_definition(), assets=assets)
+    restored = restore_audio_graph(plan.definition, compiled_audio_graph_document(plan))
+    assert restored.nodes["asr"].engine_snapshot == engine.snapshot()
+    assert restored.nodes["asr"].spec.accepted_apis == (EngineApi.UX_SPEECH, EngineApi.AHA_REALTIME_ASR)
+
+
 def test_compiler_rejects_cycle(assets: dict[str, EngineAssetData]) -> None:
     definition = _definition()
     raw = definition.model_dump(mode="json")
@@ -471,8 +492,8 @@ def test_runtime_allows_nodes_to_share_one_stateless_inferencer(
         asr_semaphore=asyncio.Semaphore(1),
     )
 
-    assert runtime._inferencers["physical"] is shared_vad
-    assert runtime._inferencers["semantic"] is shared_vad
+    assert runtime._vad_inferencers["physical"] is shared_vad
+    assert runtime._vad_inferencers["semantic"] is shared_vad
 
 
 class _Vad(VadInferencer):
@@ -512,6 +533,7 @@ class _Asr(AsrInferencer):
     def __init__(self, transcript: str = "结果") -> None:
         self.calls: list[tuple[bytes, int, int, bool]] = []
         self.transcript = transcript
+        self.prompts = []
 
     async def transcribe(
         self,
@@ -523,6 +545,7 @@ class _Asr(AsrInferencer):
         options: AsrInferencer.Options,
     ) -> AsyncIterator[AsrInferencer.Result]:
         self.calls.append((audio, start_sample, end_sample, turn_completed))
+        self.prompts.append(options.soft_prompt)
         yield AsrInferencer.Result(
             transcript=self.transcript,
             is_final=True,
@@ -1500,3 +1523,26 @@ async def test_physical_vad_passes_node_postprocessing_to_engine(
     assert vad.postprocessing["processor"] == "firered.stream_vad"
     assert vad.postprocessing["parameters"]["speech_threshold"] == 0.7
     assert vad.postprocessing["parameters"]["min_silence_frame"] == 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override, expected", [
+    ({}, "names"), ({"soft_prompt": "other"}, "other"), ({"soft_prompt": None}, None),
+])
+async def test_soft_prompt_resolution_in_graph(assets, override, expected):
+    definition = _definition(semantic=False)
+    definition.nodes[-1].config = AsrNodeConfig(soft_prompt="names")
+    asr = _Asr()
+    plan = compile_audio_graph(definition, assets=assets)
+    graph = AudioWorkflowRuntime(
+        plan=restore_audio_graph(definition, compiled_audio_graph_document(plan)),
+        inferencers={
+            "physical": _Vad([VadInferencer.Update(boundaries=((0, 8),), processed_samples=8)]),
+            "asr": asr,
+        },
+        runtime_config=AudioRuntimeConfig(2, 8), asr_semaphore=asyncio.Semaphore(1),
+    )
+    request = AudioInferenceRequest(recognition=AsrInferencer.Options(4, "zh-CN", **override))
+    assert [output.name async for output in graph.stream(_chunks(), request)] == ["primary_transcript"]
+    assert asr.prompts == [expected]
+    assert definition.nodes[-1].config.soft_prompt == "names"

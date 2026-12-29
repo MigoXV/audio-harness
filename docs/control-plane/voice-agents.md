@@ -1,6 +1,6 @@
 # 语音智能体控制面
 
-Voice Agent 在已发布 Audio Workflow 上绑定 OpenAI-compatible Responses、双工 TTS、音色和工具策略。它同样采用 draft → validate → immutable revision → Realtime Route 的显式生命周期。
+Voice Agent 在已发布 Audio Workflow 上绑定 OpenAI-compatible Responses、双工 TTS、音色和工具策略。发布后以智能体的 Slug 提供 Realtime model。
 
 控制台使用固定拓扑画布展示 Realtime 输入、Audio Workflow、Responses、可选 Agent Backend、TTS 和 Realtime 输出。声纹身份上下文不是独立工作流节点，而是 Audio Workflow 节点内的语音智能体私有消费策略：工作流只提供 `speaker_filter` 命名出口，智能体决定是否消费。画布目前只提供节点配置，不支持增删节点、重连或持久化布局；真正的图编排协议不在当前范围内。
 
@@ -14,7 +14,7 @@ Voice Agent 在已发布 Audio Workflow 上绑定 OpenAI-compatible Responses、
 | `POST /api/v1/voice-agents` | 元数据和 `VoiceAgentDefinition` | `201 VoiceAgentRead` |
 | `GET /api/v1/voice-agents/{profile_id}` | 摘要 | `VoiceAgentRead` |
 | `PATCH /api/v1/voice-agents/{profile_id}` | `name/description` | 更新摘要 |
-| `DELETE /api/v1/voice-agents/{profile_id}` | 删除 | `204`；被 Route 引用时冲突 |
+| `DELETE /api/v1/voice-agents/{profile_id}` | 删除 | `204`，同时从模型目录移除 |
 | `GET .../{profile_id}/draft` | 草稿 | `VoiceAgentDraftRead` |
 | `PUT .../{profile_id}/draft` | `expected_revision + definition` | 新草稿 revision |
 | `POST .../{profile_id}/validate` | 校验依赖 | `valid + diagnostics` |
@@ -141,4 +141,4 @@ curl -sS http://localhost:8000/api/v1/voices \
 
 `VoiceAgentRevisionRead` 固定 Agent `revision`、完整 definition、`audio_workflow_id/revision`，
 分别记录 Responses 与 TTS Engine revision，并在绑定时记录 `agent_backend_revision`。
-发布不会自动创建 Realtime Route；必须在[接入与运行](routes-runtime.md)中显式配置公开 model。
+发布后可在[接入与运行](routes-runtime.md)查看公开 model。调用方可用 [AHA 软提示词](../realtime-api/aha-v1.md#会话软提示词)覆盖转写提示词，智能体的转写模型仍由工作流固定。

@@ -12,13 +12,14 @@ interface Props {
   spec: AudioNodeType;
   engines: readonly EngineAsset[];
   vectorSpaces: readonly VectorSpace[];
+  vectorError?: string;
   desktop: boolean;
   onBack: () => void;
   onClose: () => void;
   onAdd: (node: AudioNode) => boolean;
 }
 
-export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, desktop, onBack, onClose, onAdd }: Props) {
+export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, vectorError, desktop, onBack, onClose, onAdd }: Props) {
   const [node, setNode] = useState(draft);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -67,7 +68,7 @@ export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, desktop,
         {spec.required_api != null && (
           <WorkflowNodeEngine node={node} spec={spec} engines={engines} onChange={setNode} initializing />
         )}
-        <WorkflowNodeParameters node={node} vectorSpaces={vectorSpaces} onChange={setNode} initializing />
+        <WorkflowNodeParameters node={node} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={setNode} initializing />
       </div>
       {error && (
         <p className="workflow-node-setup-error" role="alert">

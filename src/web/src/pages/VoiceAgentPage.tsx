@@ -22,7 +22,7 @@ export function VoiceAgentPage({ api, refreshVersion }: Props) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const nextAgents = await api.listVoiceAgents(undefined, { includeSummary: true });
+      const nextAgents = await api.listVoiceAgents();
       setAgents(nextAgents.filter(agent => !deletedIds.current.has(agent.id)));
       setError(null);
     } catch (reason) { setError(errorMessage(reason, "语音智能体读取失败。")); }
@@ -86,28 +86,11 @@ export function VoiceAgentPage({ api, refreshVersion }: Props) {
           loading={loading}
           heading={heading}
           href={agent => `/voice-agents/${encodeURIComponent(agent.id)}/build`}
-          preview={agent => <DraftBindings summary={agent.summary} />}
-          versions={agent => `草稿绑定 r${agent.draft_revision}` +
-            (agent.active_revision === null ? "" : ` · 活动版本 v${agent.active_revision}`)}
           onDelete={remove}
           onError={setDeleteError}
         />
       )}
     </main>
-  );
-}
-
-function DraftBindings({ summary }: Pick<VoiceAgentListItem, "summary">) {
-  if (!summary) return <div className="agent-bindings">暂无绑定摘要</div>;
-  return (
-    <dl className="agent-bindings">
-      <dt>语音工作流</dt>
-      <dd title={summary.workflow_name ?? undefined}>{summary.workflow_name || "未配置"}</dd>
-      <dt>对话模型</dt>
-      <dd title={summary.responses_model ?? undefined}>{summary.responses_model || "未配置"}</dd>
-      <dt>TTS 引擎</dt>
-      <dd title={summary.tts_engine_name ?? undefined}>{summary.tts_engine_name || "未配置"}</dd>
-    </dl>
   );
 }
 

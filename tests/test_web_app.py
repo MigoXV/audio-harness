@@ -29,12 +29,11 @@ async def build_app(tmp_path: Path, web_dist: Path | None):
     await host.capacity.apply(capacity)
     await host.audio_workflows.initialize()
     await host.voice_agents.initialize()
-    await host.realtime_routes.initialize()
     app = create_http_app(
         catalog=host.catalog,
         workflows=host.audio_workflows,
         voice_agents=host.voice_agents,
-        routes=host.realtime_routes,
+        models=host.realtime_models,
         serving_status=host.serving_status,
         workflow_settings=host.workflow_settings,
         capacity_settings=host.capacity_settings,

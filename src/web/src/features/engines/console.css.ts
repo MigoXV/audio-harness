@@ -30,7 +30,8 @@ globalStyle(".ec-address code", { display: "block", overflow: "hidden", textOver
 globalStyle(".ec-row-actions", { whiteSpace: "nowrap" });
 globalStyle(".ec-row-action-buttons", { display: "flex", alignItems: "center", gap: vars.space.x2 });
 globalStyle(".ec-operation-message", { padding: "12px 0", borderBottom: `1px solid ${vars.color.line}`, overflowWrap: "anywhere" });
-globalStyle(".ec-pagination", { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: vars.space.x4, marginTop: vars.space.x4 });
+globalStyle(".ec-pagination", { display: "flex", alignItems: "center", gap: vars.space.x2, marginInlineStart: "auto" });
+globalStyle(".ec-pagination .mi-field", { width: 112 });
 globalStyle(".ec-editor-form", { display: "flex", flexDirection: "column", minHeight: 0, flex: 1 });
 globalStyle(".ec-editor-form footer", { display: "flex", flexWrap: "wrap", flexShrink: 0, gap: vars.space.x2, justifyContent: "flex-end", alignItems: "center", borderTop: `1px solid ${vars.color.line}`, padding: vars.space.x4, paddingBottom: `max(${vars.space.x4}, env(safe-area-inset-bottom))` });
 globalStyle(".ec-save-state", { fontSize: 12, color: vars.color.textMuted, marginRight: "auto", "@media": { [narrow]: { width: "100%" } } });
@@ -66,14 +67,14 @@ globalStyle(".ec-catalog-key-warning", { borderInlineStart: `2px solid ${vars.co
 globalStyle(".ec-table, .ec-table tbody", { "@media": { [mobile]: { display: "block" } } });
 globalStyle(".ec-table thead, .ec-table .ec-address, .ec-table .ec-row-references", { "@media": { [mobile]: { display: "none" } } });
 globalStyle(".ec-table tbody tr", { "@media": { [mobile]: {
-  display: "grid", minHeight: 158, gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: vars.space.x4,
-  padding: "16px 0", borderBottom: `1px solid ${vars.color.line}`,
+  display: "grid", minHeight: 132, gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: vars.space.x4,
+  padding: "8px 0", borderBottom: `1px solid ${vars.color.line}`,
 } } });
 globalStyle(".ec-table td", { "@media": { [mobile]: { border: 0, padding: "4px 0" } } });
 globalStyle(".ec-table td:first-child", { "@media": { [mobile]: { gridColumn: "1", gridRow: "1 / 3", minWidth: 0 } } });
 globalStyle(".ec-table .ec-kind", { "@media": { [mobile]: { gridColumn: "2", gridRow: "1", textAlign: "right" } } });
 globalStyle(".ec-table .ec-status", { "@media": { [mobile]: { gridColumn: "2", gridRow: "2", textAlign: "right" } } });
-globalStyle(".ec-table .ec-row-actions", { "@media": { [mobile]: { gridColumn: "1 / -1", marginTop: vars.space.x2 } } });
+globalStyle(".ec-table .ec-row-actions", { "@media": { [mobile]: { gridColumn: "1 / -1" } } });
 
 // Figma 30 · 推理引擎：列表固定工具与表头，服务详情有独立任务区。
 globalStyle(".workspace-page.ec-console", { display: "flex", flexDirection: "column", paddingBottom: vars.space.x6, minHeight: 0 });
@@ -91,11 +92,28 @@ for (const [kind, name] of Object.entries({ asr: "imgGlyph", vad: "imgGlyph1", l
 globalStyle(".ec-icon-diarization", { maskImage: "url('/workflow-icons/people.svg')" });
 globalStyle(".ec-status .status-chip", { background: "transparent", padding: 0, borderRadius: 0, fontWeight: 400 });
 globalStyle(".ec-status .engine-unhealthy, .ec-status .engine-unavailable", { color: vars.color.danger });
-globalStyle(".ec-table-footer", { display: "flex", justifyContent: "space-between", color: vars.color.textMuted, fontSize: 12, padding: "12px 8px 0", flexShrink: 0 });
+globalStyle(".workspace-page.ec-console.ec-list", {
+  height: "calc(100dvh - var(--app-topbar-height))", paddingBottom: vars.space.x4,
+});
+globalStyle(".workspace-page.ec-list > .page-heading", {
+  flexShrink: 0, gridTemplateColumns: "minmax(0, 1fr) auto",
+});
+globalStyle(".ec-list .ec-table .ec-row-actions", { "@media": { [mobile]: { paddingBlock: 0 } } });
+globalStyle(".ec-list .ec-table :is(.ec-kind, .ec-status)", { "@media": { [mobile]: { paddingBlock: 2 } } });
+globalStyle(".ec-records", { flex: "1 0 0", minHeight: 114, "@media": { [mobile]: { minHeight: 134 } } });
+globalStyle(".ec-table-footer", {
+  display: "flex", alignItems: "center", flexShrink: 0, minHeight: 56, borderTop: `1px solid ${vars.color.line}`,
+  color: vars.color.textMuted, fontSize: 13, fontVariantNumeric: "tabular-nums",
+});
+globalStyle(".ec-table-footer:has(.ec-pagination) > span", { "@media": { [narrow]: { display: "none" } } });
+globalStyle(".ec-name > span:last-child", { minWidth: 0 });
+globalStyle(".ec-name strong, .ec-name small, .ec-address small", {
+  display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+});
 globalStyle(".ec-list .ec-page-actions", { position: "relative", flexWrap: "nowrap", flexShrink: 0 });
 globalStyle(".ec-list .ec-filters", { "@media": { [mobile]: { marginBottom: vars.space.x2 } } });
 globalStyle(".ec-list .ec-table", { "@media": { [mobile]: { borderTop: `1px solid ${vars.color.lineStrong}` } } });
-globalStyle(".ec-list .ec-name .ec-kind-icon", { "@media": { [mobile]: { display: "none" } } });
+globalStyle(".ec-list .ec-name", { "@media": { [mobile]: { gap: vars.space.x2 } } });
 globalStyle(".ec-list .ec-name strong", { "@media": { [mobile]: { fontWeight: 700 } } });
 globalStyle(".ec-list .ec-name small", { "@media": { [mobile]: { fontFamily: vars.font.mono } } });
 globalStyle(".ec-list .ec-status .status-chip", { "@media": { [mobile]: {
@@ -133,7 +151,7 @@ globalStyle(".workspace-page.ec-console.ec-detail", {
 });
 globalStyle(".ec-service-heading", { "@media": { [mobile]: { alignItems: "flex-start", flexDirection: "column", gap: 12, marginBottom: 12 } } });
 globalStyle(".ec-service-heading .ec-page-actions", { "@media": { [mobile]: { marginLeft: 0 } } });
-globalStyle(".ec-service-heading .ec-service-icon", { "@media": { [mobile]: { display: "none" } } });
+
 globalStyle(".ec-service-overview", { "@media": { [mobile]: { gridTemplateColumns: "minmax(0, 1fr)", gap: 16 } } });
 globalStyle(".ec-service-management", { "@media": { [mobile]: { borderLeft: 0, padding: 0 } } });
 globalStyle(".ec-service-detail h2", { "@media": { [mobile]: { fontSize: 14, marginBottom: 12, paddingBottom: 8, borderBottom: `1px solid ${vars.color.line}` } } });
@@ -218,6 +236,19 @@ globalStyle(`${desktopList} .ec-table th`, { "@media": { [desktop]: { width: "au
 
 globalStyle(".ec-form-grid .switch-control", { minHeight: 48, gap: 12 });
 globalStyle(".ec-capability-tabs", { minWidth: 0 });
+globalStyle(".ec-capability-tabs .mi-tab-list", {
+  flexWrap: "wrap", rowGap: 0,
+  "@media": { [mobile]: { columnGap: vars.space.x3 } },
+});
+globalStyle(".ec-capability-tabs .ec-kind-icon", { order: -1, background: "currentColor" });
+const shortScreen = "screen and (max-height: 700px)";
+globalStyle(".workspace-page.ec-console.ec-list", {
+  "@media": { [shortScreen]: { paddingTop: vars.space.x2, paddingBottom: 0 } },
+});
+globalStyle(".workspace-page.ec-list > .page-heading", { "@media": { [shortScreen]: { marginBottom: vars.space.x1 } } });
+globalStyle(".ec-list .ec-filters", { "@media": { [shortScreen]: { marginBlock: vars.space.x1, rowGap: vars.space.x1 } } });
+globalStyle(".ec-capability-tabs .mi-tab-item", { "@media": { [shortScreen]: { minHeight: 32, fontSize: 13 } } });
+globalStyle(".ec-capability-tabs .mi-tab-label", { "@media": { [shortScreen]: { paddingBlock: vars.space.x1 } } });
 globalStyle(".ec-filters .mi-search", { flex: "1 1 320px", maxWidth: 480 });
 globalStyle(".ec-filters .mi-field", { width: 136, "@media": { [narrow]: { flex: "1 1 128px" } } });
 globalStyle(".ec-editor-form footer", { gap: vars.space.x2, justifyContent: "flex-end", padding: "16px 0 0" });

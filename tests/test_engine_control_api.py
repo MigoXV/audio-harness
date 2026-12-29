@@ -171,6 +171,7 @@ async def test_engine_catalog_exports_every_page_and_round_trips(
 ) -> None:
     client = control_plane.client
     entries = [transfer_entry(f"asr-{index}") for index in range(501)]
+    entries[-1].update(api="aha_realtime_asr", protocol="websocket", target="wss://qwen.example/v1/realtime")
     entries += [
         transfer_entry("llm-key-only", kind="llm", api="responses", protocol="https",
                        target="https://example.test/v1", api_key="private-key-only",
@@ -194,6 +195,9 @@ async def test_engine_catalog_exports_every_page_and_round_trips(
     assert portable["format"] == "audio-harness.engine-catalog" and portable["version"] == 1
     exported = {entry["slug"]: entry for entry in portable["engines"]}
     assert len(exported) == 503
+    assert exported["asr-500"]["api"] == "aha_realtime_asr"
+    assert exported["asr-500"]["protocol"] == "websocket"
+    assert exported["asr-500"]["target"] == "wss://qwen.example/v1/realtime"
     assert all(not {"api_key", "id", "revision", "status", "next_probe_at"} & entry.keys() for entry in exported.values())
     assert exported["llm-key-only"]["enabled"] is False
     assert exported["llm-key-only"]["credential_env"] == "AUDIO_HARNESS_ENGINE_LLM_KEY_ONLY_API_KEY"
@@ -423,11 +427,16 @@ async def test_fresh_baseline_is_explicitly_unconfigured(
         "semantic_vad",
         "asr",
         "audio_embedding",
-            "speaker_diarization",
-            "speaker_clustering",
-            "vector_search",
-            "speaker_filter",
-        }
+        "speaker_diarization",
+        "streaming_speaker_diarization",
+        "speaker_clustering",
+        "vector_search",
+        "speaker_filter",
+    }
+    asr = next(item for item in node_types.json() if item["kind"] == "asr")
+    assert asr["required_api"] == "ux_speech"
+    assert asr["accepted_apis"] == ["ux_speech", "aha_realtime_asr"]
+    assert "soft_prompt" in asr["config_schema"]["properties"]
     readiness = await control_plane.client.get("/health/ready")
     assert readiness.status_code == 200
     assert readiness.json() == {
@@ -440,7 +449,7 @@ async def test_fresh_baseline_is_explicitly_unconfigured(
     assert overview.json()["status"] == "needs_configuration"
     assert "grpc" not in overview.json()
     assert {item["code"] for item in overview.json()["issues"]} == {
-        "realtime_route_unconfigured",
+        "realtime_model_unconfigured",
     }
     workflow_settings = await control_plane.client.get("/api/v1/settings/workflow")
     assert "grpc_audio_workflow_id" not in workflow_settings.json()
@@ -787,57 +796,13 @@ async def test_voice_agent_is_a_profile_over_a_published_audio_workflow(
     assert restored_legacy.agent_backend is None
     assert restored_legacy.agent_backend_context is None
 
-    route = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "voice_agent",
-            "target_id": agent_id,
-            "visibility": "public",
-        },
-    )
-    assert route.status_code == 200
-    assert route.json()["target_type"] == "voice_agent"
-    fetched_route = await control_plane.client.get(
-        "/api/v1/realtime-routes/assistant"
-    )
-    assert fetched_route.json() == route.json()
-
-    conflict = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "audio_workflow",
-            "target_id": "default-audio",
-            "visibility": "public",
-        },
-    )
-    assert conflict.status_code == 409
-    assert conflict.json()["error"]["code"] == "realtime_route_conflict"
-    assert conflict.json()["error"]["details"]["target_id"] == agent_id
-
-    replaced = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "audio_workflow",
-            "target_id": "default-audio",
-            "visibility": "public",
-            "replace_existing": True,
-        },
-    )
-    assert replaced.json()["target_type"] == "audio_workflow"
-    restored_route = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "voice_agent",
-            "target_id": agent_id,
-            "visibility": "public",
-            "replace_existing": True,
-        },
-    )
-    assert restored_route.json()["target_type"] == "voice_agent"
+    models = await control_plane.client.get("/v1/models")
+    assert models.status_code == 200
+    assert {item["id"] for item in models.json()["data"]} == {"assistant", "default-audio"}
+    catalog = control_plane.host.realtime_models
+    assert not await catalog.slug_available("assistant")
+    assert await catalog.resolve("assistant") is control_plane.host.voice_agents.current(agent_id)
+    assert await catalog.resolve("default-audio") is control_plane.host.audio_workflows.current("default-audio")
 
     overview = await control_plane.client.get("/api/v1/runtime/overview")
     assert overview.json()["status"] == "ready"
@@ -857,16 +822,12 @@ async def test_voice_agent_is_a_profile_over_a_published_audio_workflow(
     assert restored.status_code == 200
     assert restored.json()["revision"] == 2
 
-    still_routed = await control_plane.client.delete(
-        f"/api/v1/voice-agents/{agent_id}"
-    )
-    assert still_routed.status_code == 409
-    assert (
-        await control_plane.client.delete("/api/v1/realtime-routes/assistant")
-    ).status_code == 204
     assert (
         await control_plane.client.delete(f"/api/v1/voice-agents/{agent_id}")
     ).status_code == 204
+    remaining = await control_plane.client.get("/v1/models")
+    assert [item["id"] for item in remaining.json()["data"]] == ["default-audio"]
+    assert await catalog.slug_available("assistant")
 
 
 @pytest.mark.asyncio
@@ -1136,10 +1097,15 @@ def test_old_database_revision_is_rejected(tmp_path: Path) -> None:
 def test_vector_space_registry_revision_can_be_cleaned_up(tmp_path: Path) -> None:
     path = tmp_path / "vector-registry.db"
     import sqlite3
+    from alembic import command
+    from alembic.config import Config
+    import audio_harness.database.session as database_session
 
+    config = Config()
+    config.set_main_option("script_location", str(Path(database_session.__file__).with_name("migrations")))
+    config.set_main_option("sqlalchemy.url", f"sqlite:///{path}")
+    command.upgrade(config, "0002_vector_search")
     with sqlite3.connect(path) as connection:
-        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
-        connection.execute("INSERT INTO alembic_version VALUES ('0002_vector_search')")
         connection.execute("CREATE TABLE vector_spaces (id VARCHAR(36) PRIMARY KEY, slug VARCHAR(100))")
         connection.execute("CREATE UNIQUE INDEX ix_vector_spaces_slug ON vector_spaces (slug)")
 
@@ -1150,7 +1116,8 @@ def test_vector_space_registry_revision_can_be_cleaned_up(tmp_path: Path) -> Non
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
     assert "vector_spaces" not in tables
-    assert revision == ("0006_agent_backends",)
+    assert revision == ("0007_remove_realtime_routes",)
+    assert "realtime_routes" not in tables
 
 
 def test_grpc_server_columns_are_removed_without_losing_settings(
@@ -1182,7 +1149,8 @@ def test_grpc_server_columns_are_removed_without_losing_settings(
         )
 
     require_fresh_database(f"sqlite+aiosqlite:///{path}")
-    upgrade_database(f"sqlite+aiosqlite:///{path}")
+    # 只往返待测的 0004。0007 移除旧路由后不可降级。
+    command.upgrade(config, "0004_remove_grpc_server")
 
     with sqlite3.connect(path) as connection:
         workflow_columns = {

@@ -1154,6 +1154,8 @@ export interface components {
              * @default false
              */
             remove_punctuation: boolean;
+            /** Soft Prompt */
+            soft_prompt?: string | null;
         };
         /** AudioEdge */
         AudioEdge: {
@@ -1201,6 +1203,8 @@ export interface components {
             /** Display Name */
             display_name: string;
             required_api: components["schemas"]["EngineApi"] | null;
+            /** Accepted Apis */
+            accepted_apis?: components["schemas"]["EngineApi"][];
             /** Required Capability */
             required_capability?: string | null;
             /** Inputs */
@@ -1574,7 +1578,7 @@ export interface components {
          * EngineApi
          * @enum {string}
          */
-        EngineApi: "ux_denoise" | "ux_speech" | "ux_vad" | "responses" | "qwen_tts_duplex" | "engine_feature" | "ux_speaker_diarization" | "ux_speaker_diarization_duplex" | "dummy_diarize" | "dummy_clustering";
+        EngineApi: "ux_denoise" | "ux_speech" | "aha_realtime_asr" | "ux_vad" | "responses" | "qwen_tts_duplex" | "engine_feature" | "ux_speaker_diarization" | "ux_speaker_diarization_duplex" | "dummy_diarize" | "dummy_clustering";
         /** EngineCreate */
         EngineCreate: {
             /** Slug */
@@ -1704,7 +1708,7 @@ export interface components {
          * EngineProtocol
          * @enum {string}
          */
-        EngineProtocol: "grpc" | "https" | "dummy";
+        EngineProtocol: "grpc" | "websocket" | "https" | "dummy";
         /** EngineRead */
         EngineRead: {
             /** Id */

@@ -1,12 +1,14 @@
 # 语音工作流控制面
 
-Audio Workflow 是类型化、无环的音频处理图。资源有可编辑 draft 和不可变 active revision；发布与对外接入是两个独立动作。
+Audio Workflow 是类型化、无环的音频处理图。资源有可编辑 draft 和不可变 active revision；发布后自动以 Slug 提供 Realtime model。
+
+节点目录的 `accepted_apis` 列出兼容接口。旧客户端仍可读取 `required_api`。ASR 节点的 `config.soft_prompt` 为可选名称，缺省或 `null` 表示无默认提示词。普通、预览和分角色识别均支持[会话覆盖](../realtime-api/aha-v1.md#会话软提示词)。
 
 ## 生命周期接口
 
 列表默认保留原有字段。传入 `include_summary=true` 后，每项增加 `summary`，内容与概览页一致。有活动版本时读取该版本的流程图，未发布时读取草稿。
 
-缩略图通过 `nodes` 中的 `id`、`kind` 和 `edges` 中的 `source`、`target` 绘制。`$input` 表示音频输入，`$output` 汇总命名出口。节点配置、端口和引擎参数仍从详情接口读取。
+控制台列表只展示名称、描述、发布状态和更新时间。需要图结构的接口调用方可通过 `nodes` 中的 `id`、`kind` 和 `edges` 中的 `source`、`target` 绘制流程图。`$input` 表示音频输入，`$output` 汇总命名出口。节点配置、端口和引擎参数仍从详情接口读取。
 
 | 方法和路径 | 请求/语义 | 成功响应 |
 | --- | --- | --- |
@@ -91,7 +93,7 @@ curl -sS -X POST "http://localhost:8000/api/v1/audio-workflows/$WORKFLOW_ID/publ
 | `streaming_denoise` | `audio: pcm_chunk` | `audio: vad_audio_chunk` | `ux_denoise` | `denoised_weight` 可空，默认关闭混合；默认 `fail_open` |
 | `physical_vad` | `audio: pcm_chunk` 或 `detection_audio: vad_audio_chunk`，两者互斥 | `segments: audio_segment`、`speech_chunks: speech_audio_chunk`、`speech_started`、`speech_stopped` | `ux_vad` | 分段时长、缓冲、pre-roll、语音块时长／尾部保留、进度间隔、FireRed 后处理 |
 | `semantic_vad` | `segments: audio_segment` | `segments`、`speech_stopped`、`turn_progress` | `ux_vad` | `max_buffer_seconds`，默认 `fail_open` |
-| `asr` | `segments: audio_segment`，也接受 `diarization_segment` | `transcripts`、`speaker_transcripts` | `ux_speech` | `remove_punctuation` |
+| `asr` | `segments: audio_segment`，也接受 `diarization_segment` | `transcripts`、`speaker_transcripts` | `ux_speech` 或 `aha_realtime_asr` | `remove_punctuation`、`soft_prompt` |
 | `audio_embedding` | `segments` | `embeddings` | `engine_feature` | 算法、维度、归一化 |
 | `vector_search` | `embeddings`，dummy 模式用 `segments` | `results` | 无直接 Engine | 模式、Collection、Named Vector、top-k、阈值、filter |
 | `speaker_filter` | `segments`、`results` | 通过的 `segments`、`decisions`、`speech_started/stopped` | 无直接 Engine | Speaker ID 白名单、独立门控分数；未匹配和故障均 fail-closed |

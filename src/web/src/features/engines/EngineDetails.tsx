@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { AudioHarnessApi, EngineAsset } from "../../api/types";
 import { ApiError, errorMessage } from "../../api/client";
-import { dateLabel, healthGroup, kindMeta, statusLabel, type ProbeIssue } from "./model";
+import { dateLabel, healthGroup, protocolLabel, kindMeta, statusLabel, type ProbeIssue } from "./model";
 
 interface Props {
   api: AudioHarnessApi;
@@ -63,7 +63,7 @@ export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis"
   const latestStatus = !item.enabled ? statusLabel(item) : probing ? "检测中" : probeIssue?.label ?? statusLabel(item);
   const refresh = () => { void engine.refetch(); void usage.refetch(); };
   const fields = [
-    ["处理能力", kindMeta[item.kind].label], ["接入接口", `${item.protocol === "grpc" ? "gRPC" : item.protocol.toUpperCase()} · ${item.api}`],
+    ["处理能力", kindMeta[item.kind].label], ["接入接口", `${protocolLabel(item.protocol)} · ${item.api}`],
     ["服务地址", item.target], ["Slug", item.slug], ["配置修订", `r${item.revision}`], ["最近更新", dateLabel(item.updated_at)],
   ];
   const references = (
@@ -106,7 +106,7 @@ export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis"
           <p>
             {kindMeta[item.kind].label}
             {["responses", "qwen_tts_duplex"].includes(item.api)
-              ? ` · ${item.slug} · ${item.protocol === "grpc" ? "gRPC" : item.protocol.toUpperCase()} / ${item.api}`
+              ? ` · ${item.slug} · ${protocolLabel(item.protocol)} / ${item.api}`
               : ""}
           </p>
         </div>

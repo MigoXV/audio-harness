@@ -1,6 +1,6 @@
 # 下游推理引擎接入
 
-本目录面向实现或部署 Audio Harness 下游引擎的同事。Engine Asset 通过 `protocol + api` 选择适配器，`kind` 主要用于管理和筛选。Audio Harness 只作为这些 gRPC 服务的客户端，不对外监听 gRPC 端口。
+本目录面向实现或部署 Audio Harness 下游引擎的同事。Engine Asset 通过 `protocol + api` 选择适配器，`kind` 主要用于管理和筛选。下游推理服务与对外的 AHA 会话入口分别配置。
 
 ## 支持矩阵
 
@@ -8,6 +8,7 @@
 | --- | --- | --- | --- |
 | `ux_denoise` | `grpc` | `ux_denoise_proto.UxDenoise` | Streaming Denoise 节点 |
 | `ux_speech` | `grpc` | `ux_speech.UxSpeech` | ASR 节点 |
+| `aha_realtime_asr` | `websocket` | Qwen ASR 的 `/v1/realtime?intent=transcription&x_aha=v1` | ASR 节点 |
 | `ux_vad` | `grpc` | `ux_vad.UxVoiceActivityDetector` | Physical/Semantic VAD |
 | `engine_feature` | `grpc` | `pb.Engine` 的 Feature/StreamingClustering | Embedding/Clustering 节点 |
 | `ux_speaker_diarization` | `grpc` | `ux_sd.UxSpeakerDiarization` | Diarization 节点 |
@@ -16,6 +17,14 @@
 | `responses` | `https` | OpenAI-compatible Models + Responses | Voice Agent LLM |
 
 其他组合在 inferencer factory 阶段返回“不支持的引擎协议/API”。
+
+## Qwen ASR 与软提示词
+
+两种接口均使用 Qwen ASR 已通过 `--soft-prompt-file` 或 `QWEN_ASR_SOFT_PROMPT_FILE` 加载的名称。请确认实例支持该能力并已加载对应张量。Audio Harness 只传名称，名称不存在时返回引擎错误。
+
+- UxSpeech 将 `<soft-prompt names>` 放在 `RecognitionConfig.hotwords` 首项，后续项保留普通文本热词。
+- AHA WebSocket 使用 `qwen3-asr` 和独立的 `audio.input.transcription.soft_prompt` 字段。文本热词通过 `prompt` 传递。每次识别独立建连，探测时只执行会话握手。
+- 工作流发送单声道 16 kHz PCM16LE，设置 `turn_detection: null`，等待 `session.updated` 后分块发送并手动提交。超过 4 MiB 的片段分次提交，按 `item_id` 归并增量，使用 `completed.transcript` 作为终稿。超时或取消时关闭连接。
 
 ## 地址、连接与超时
 

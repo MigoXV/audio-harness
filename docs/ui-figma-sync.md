@@ -2,9 +2,9 @@
 
 ## Web 控制台当前实现
 
-`src/web` 锁定使用 `@eacsu/mina-ui@0.2.0-alpha.2`。通用控件优先采用 Mina UI 的组件和交互。Figma 原型以示例数据演示业务流程，交互行为以应用和测试为准。
+`src/web` 锁定 `@eacsu/mina-ui@0.5.0-alpha.0`、`@eacsu/mina-audio@0.3.0-alpha.0` 和 `@eacsu/mina-charts@0.5.0-alpha.1`。`pnpm-workspace.yaml` 只对这三个版本放宽发布时间限制，升级后用 `pnpm install --frozen-lockfile` 验证锁文件。
 
-`pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 只对这个版本放宽发布时间限制。升级时请移除该条目，并用 `pnpm install --frozen-lockfile` 验证新的锁文件。
+设计源引用 [Mina UI · Audio · Charts 组件库](https://www.figma.com/design/PVKEeGAfwroDF1QWawAwCr) 的已发布实例。公共按钮、输入框和卡片保留业务组件外层，以延续原型链接、主题和文字覆盖。Figma 使用示例数据，交互行为以应用和测试为准。
 
 - `main.tsx` 引入组件库样式。`WorkspaceTheme.tsx` 提供主题、浮层和通知，并同步页面配色及站点图标。主题偏好保存在 `audio-harness.theme`，默认白垣。右键主题按钮或聚焦后按 Shift+F10 可在跟随系统和手动选择之间切换。
 - 业务样式使用 `src/web/src/styles/av.tokens.json` 与 `theme.css.ts`。白垣主背景为 `#F8F7F2`，次级表面为 `#EEECE5`，苍渊主背景为 `#080A0D`。两种主题共享布局与草稿状态。
@@ -30,19 +30,33 @@
 | [90 · 移动端](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=177-574) | 窄屏布局和移动端组件，部分预览位于各业务页 |
 | [99 · 分页与维护规则](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=0-1) | 按模块管理设计源和演示的约定 |
 
-## 2026-12-15 · 语音工作流与智能体卡片
+## 2026-12-27 · 语音工作流与智能体卡片
 
 [改版前版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2433102928864543605) · [卡片版](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2433091522525044185) · [公共资源卡片与筛选栏](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=657-10816)
 
-| 资源 | 桌面白垣 / 苍渊 | 窄屏白垣 / 苍渊 | 预览来源 |
+| 资源 | 桌面白垣 / 苍渊 | 窄屏白垣 / 苍渊 | 点击后进入 |
 | --- | --- | --- | --- |
-| 语音工作流 | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-2) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-2578) | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16536) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16720) | 与概览一致，活动版本优先，未发布时显示草稿 |
-| 语音智能体 | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-314) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-5024) | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=659-18799) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=659-18920) | 与构建页一致，显示当前草稿的工作流、对话模型和 TTS 引擎 |
+| 语音工作流 | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-2) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-2578) | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16536) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16720) | 概览页，活动版本优先，未发布时显示草稿 |
+| 语音智能体 | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-314) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-5024) | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=659-18799) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=659-18920) | 构建页，显示当前草稿 |
 
-- 两页使用 Mina UI 的 `ResourceCard` 和 `CardGrid`。每行最多三张卡片，间距 16 px。页面宽度不超过 380 px 时搜索和排序分行。名称与 Slug 相同时省略重复字段。
+- 两页使用 Mina UI 的 `ResourceCard` 和 `CardGrid`。宽高比沿用 Mina 设计组件的 332 × 196。网格按可用宽度排成一至四列，多列间距 16 px，单列 12 px。名称最多两行，发布状态与更新时间分列卡片底部。页面宽度不超过 380 px 时搜索和排序分行。卡片仅显示名称、描述、发布状态和更新时间。未填写描述时留空。
 - `SearchInput` 在本地匹配名称、Slug 和描述，默认按最近更新排序，可切换到名称升序。搜索无结果时可以清空条件。智能体首次创建引导只在资源列表为空时出现。
-- 工作流用 SVG 绘制静态拓扑，同一对节点之间的多条端口连接合并为一条。数据由[工作流](control-plane/workflows.md)和[智能体](control-plane/voice-agents.md)列表接口的 `include_summary=true` 提供。
+- 列表不再请求 `include_summary=true`。工作流拓扑与智能体绑定信息在详情页查看。
 - 点击卡片进入工作流概览或智能体构建页。右键和 Shift+F10 打开 `ContextMenu`，右上角的更多操作使用 `Dropdown`，两者共用删除逻辑。Figma 的卡片链接到同主题示例详情，更多操作展示菜单，点击删除仅收起原型浮层。
+
+## 2026-12-27 · 推理引擎列表
+
+[同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2437725679496428329) · [桌面列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-1370) · [窄屏列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-12810)
+
+- 能力筛选使用 Mina UI 的 `ViewSwitcher`，七类能力与列表行共用图标。空间不足时筛选项分行展示。
+- 列表按视口内可容纳的完整行数分页。页脚用 Mina 的 `Button` 和 `Select` 提供上一页、直接跳页和下一页。仅一页时隐藏翻页控件。
+- 搜索、筛选与排序作用于完整引擎目录，变更时回到首页。从详情返回保留原页和筛选条件。Figma 展示第一页，实际每页数量随可用高度调整。
+
+## 2026-12-27 · 引擎、音频与运行面板
+
+- [引擎登记](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-14841) 支持 UxSpeech gRPC 和 AHA Realtime WebSocket。[ASR 高级设置](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=332-10009) 可指定节点默认软提示词名称。编排页仅在需要向量空间的配置中读取相关资源。
+- [工作流测试](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=428-15352) 和 [智能体测试](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6859) 使用 `Select` 与 `EventLog`。开启 AHA v1 后可继承、指定或清除软提示词，见[会话软提示词](realtime-api/aha-v1.md#会话软提示词)。
+- [向量空间音频样本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=367-6959) 引用 Mina Audio 的 `AudioPlayer` 与 `AudioPreview`。[运行容量表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=428-23493) 引用 Mina Charts 的 `ColumnTable`。
 
 ## 2026-12-15 · Mina UI 同步
 

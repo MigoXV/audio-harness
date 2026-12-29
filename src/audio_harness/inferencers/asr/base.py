@@ -2,11 +2,16 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
+from enum import Enum
 from types import MappingProxyType
 from typing import NamedTuple
 
 
 _EMPTY_METADATA: Mapping[str, str] = MappingProxyType({})
+
+
+class PromptDefault(Enum):
+    INHERIT = "inherit"
 
 
 class AsrInferencer(ABC):
@@ -16,6 +21,8 @@ class AsrInferencer(ABC):
         enable_automatic_punctuation: bool = True
         hotwords: tuple[str, ...] = ()
         hotword_bias: float = 0.0
+        # 省略时继承每个节点自己的默认值，显式 None 禁用该会话的提示词。
+        soft_prompt: str | None | PromptDefault = PromptDefault.INHERIT
 
     class Result(NamedTuple):
         transcript: str

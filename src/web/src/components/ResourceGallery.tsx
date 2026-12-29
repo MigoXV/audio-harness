@@ -1,5 +1,5 @@
 import { Button, CardAction, CardGrid, ResourceCard, SearchInput } from "@eacsu/mina-ui";
-import { useId, useState, type ReactNode, type RefObject } from "react";
+import { useId, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
 
 import type { AudioWorkflowListItem, VoiceAgentListItem } from "../api/types";
@@ -13,8 +13,6 @@ interface Props<T> {
   loading: boolean;
   heading: RefObject<HTMLHeadingElement | null>;
   href: (item: T) => string;
-  preview: (item: T) => ReactNode;
-  versions: (item: T) => string;
   onDelete: (item: T) => Promise<void>;
   onError: (message: string) => void;
 }
@@ -30,7 +28,7 @@ function ModifiedTime({ value }: { value: string }) {
 }
 
 export function ResourceGallery<T extends AudioWorkflowListItem | VoiceAgentListItem>({
-  items, label, loading, heading, href, preview, versions, onDelete, onError,
+  items, label, loading, heading, href, onDelete, onError,
 }: Props<T>) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("updated");
@@ -68,7 +66,7 @@ export function ResourceGallery<T extends AudioWorkflowListItem | VoiceAgentList
           <Button variant="ghost" onClick={() => setQuery("")}>清空搜索</Button>
         </div>
       ) : (
-        <CardGrid maxColumns={3} minCardWidth={304} gap={16}>
+        <CardGrid maxColumns={4} minCardWidth={296}>
           {results.map(item => (
             <RowDeleteMenu
               key={item.id}
@@ -87,20 +85,16 @@ export function ResourceGallery<T extends AudioWorkflowListItem | VoiceAgentList
                     <CardAction asChild>
                       <Link to={href(item)} aria-label={item.name} aria-describedby={statusId + item.id}>
                         {title}
-                        <span id={statusId + item.id} className="resource-status" data-published={item.active_revision !== null}>
-                          {item.active_revision === null ? "未发布" : "已发布"}
-                        </span>
                       </Link>
                     </CardAction>
                   )}
-                  description={[item.slug !== item.name && item.slug, item.description].filter(Boolean).join(" · ")}
+                  description={item.description}
                   footer={
                     <>
-                      {preview(item)}
-                      <div className="resource-details">
-                        <span>{versions(item)}</span>
-                        <ModifiedTime value={item.updated_at} />
-                      </div>
+                      <span id={statusId + item.id} className="resource-status" data-published={item.active_revision !== null}>
+                        {item.active_revision === null ? "未发布" : "已发布"}
+                      </span>
+                      <ModifiedTime value={item.updated_at} />
                     </>
                   }
                 />

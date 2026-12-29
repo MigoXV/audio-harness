@@ -9,6 +9,10 @@ export const kindMeta: Record<EngineKind, { label: string; api: EngineApi; proto
   llm: { label: "语言模型", api: "responses", protocol: "https" },
   tts: { label: "语音合成", api: "qwen_tts_duplex", protocol: "grpc" },
 };
+export function protocolLabel(protocol: EngineProtocol) {
+  return protocol === "grpc" ? "gRPC" : protocol === "websocket" ? "WebSocket" : protocol.toUpperCase();
+}
+
 export const kinds = Object.keys(kindMeta) as EngineKind[];
 export const statusLabels: Record<EngineAsset["status"], string> = {
   healthy: "检测通过", unhealthy: "检测未通过", unknown: "未探测", checking: "检测中", stale: "结果过期", disabled: "已停用",
@@ -81,6 +85,12 @@ export function validateForm(form: EngineForm): { payload: EngineWritePayload; e
   for (const key of ["connect_timeout_seconds", "request_timeout_seconds"] as const) {
     const value = payload[key];
     if (value != null && (!Number.isFinite(value) || value <= 0)) errors[key] = "请输入大于 0 的秒数。";
+  }
+  if (payload.api === "aha_realtime_asr") {
+    try {
+      const url = new URL(payload.target);
+      if (!/^wss?:\/\//i.test(payload.target) || /\s/.test(payload.target) || url.username || url.password || url.hash || url.port === "0") throw new Error();
+    } catch { errors.target = "请填写不含凭证的 ws:// 或 wss:// 地址。"; }
   }
   if (payload.kind === "llm") {
     try { const url = new URL(payload.target); if (!["http:", "https:"].includes(url.protocol)) throw new Error(); }

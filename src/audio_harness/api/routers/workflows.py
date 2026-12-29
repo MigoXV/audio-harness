@@ -103,6 +103,7 @@ def create_workflow_router(
                 kind=spec.kind,
                 display_name=spec.display_name,
                 required_api=spec.required_api,
+                accepted_apis=list(spec.accepted_apis),
                 required_capability=spec.required_capability,
                 inputs=[
                     NodePortRead(
