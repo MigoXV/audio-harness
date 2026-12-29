@@ -5,7 +5,9 @@ import { z } from "zod";
 import { ChoiceField } from "./ChoiceField";
 import { engineChoices } from "./engineChoices";
 
-import type { AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
+import { SoftPromptField } from "./SoftPromptField";
+import { validPromptId } from "../features/engines/softPrompts";
+import type { AudioHarnessApi, AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
 import { DUMMY_SPEAKER_EXECUTION_LABEL, supportsDummySpeakerExecution } from "./workflowNodePresentation";
 
 const physicalVadDefaults = {
@@ -149,8 +151,8 @@ export function validateWorkflowNodeDraft(
   if (!hasConfiguredEngine(node, spec, engines)) {
     return { field: "engine_id", message: "请选择可用且兼容的执行引擎。" };
   }
-  if (node.kind === "asr" && node.config?.soft_prompt && /[\s<>]/.test(node.config.soft_prompt)) {
-    return { field: "soft_prompt", message: "名称不能包含空白字符或尖括号。" };
+  if (node.kind === "asr" && node.config?.soft_prompt && !validPromptId(node.config.soft_prompt)) {
+    return { field: "soft_prompt", message: "请输入有效的软提示词 ID。" };
   }
   if (node.kind === "vector_search" && node.config.execution !== "dummy") {
     const space = vectorSpaces.find((item) => item.template === "voiceprint" && item.collection_name === node.config.collection_name);
@@ -251,7 +253,11 @@ export function WorkflowNodeEngine({
         }
         value={engineId ?? ""}
         options={engineChoices(compatible, engines, engineId)}
-        onValueChange={(next) => onChange({ ...node, engine_id: next || null } as AudioNode)}
+        onValueChange={next => {
+          if (node.kind === "asr" && node.config?.soft_prompt && next !== node.engine_id) {
+            onChange({ ...node, engine_id: next || null, config: { ...node.config, soft_prompt: null } });
+          } else onChange({ ...node, engine_id: next || null } as AudioNode);
+        }}
       />
     </>
   );
@@ -420,20 +426,17 @@ function SpeakerIdsSetting({ value, onChange, initializing }: {
 }
 
 export function WorkflowNodeParameters({
-  node, onChange, vectorSpaces, vectorError, initializing,
-}: SettingsProps & { vectorSpaces: readonly VectorSpace[]; vectorError?: string }) {
+  node, onChange, vectorSpaces, vectorError, initializing, api, engines, interim,
+}: SettingsProps & { api: AudioHarnessApi; engines: readonly EngineAsset[]; interim?: boolean; vectorSpaces: readonly VectorSpace[]; vectorError?: string }) {
   switch (node.kind) {
     case "asr":
       return <>
         <ToggleSetting label="移除转写标点" checked={node.config?.remove_punctuation ?? false}
           onToggle={(remove_punctuation) => onChange({ ...node, config: { ...node.config, remove_punctuation } })} />
-        <TextField
-          name="soft_prompt" label="软提示词名称" placeholder="例如 names"
-          description="填写引擎已加载的名称，留空禁用。"
+        {!interim && <SoftPromptField api={api} engine={engines.find(item => item.id === node.engine_id)}
           value={node.config?.soft_prompt ?? ""}
-          error={/[\s<>]/.test(node.config?.soft_prompt ?? "") ? "名称不能包含空白字符或尖括号。" : undefined}
-          onChange={event => onChange({ ...node, config: { remove_punctuation: false, ...node.config, soft_prompt: event.target.value || null } })}
-        />
+          onChange={value => onChange({ ...node, config: { remove_punctuation: false, ...node.config, soft_prompt: value || null } })}
+        />}
       </>;
     case "automatic_gain_control": {
       const config = { ...agcDefaults, ...node.config };

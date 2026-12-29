@@ -2,7 +2,7 @@
 
 Audio Workflow 是类型化、无环的音频处理图。资源有可编辑 draft 和不可变 active revision；发布后自动以 Slug 提供 Realtime model。
 
-节点目录的 `accepted_apis` 列出兼容接口。旧客户端仍可读取 `required_api`。ASR 节点的 `config.soft_prompt` 为可选名称，缺省或 `null` 表示无默认提示词。普通、预览和分角色识别均支持[会话覆盖](../realtime-api/aha-v1.md#会话软提示词)。
+节点目录的 `accepted_apis` 列出兼容接口。旧客户端仍可读取 `required_api`。ASR 节点的 `config.soft_prompt` 为可选名称，缺省或 `null` 表示无默认提示词。主转写和说话人转写即使不使用软提示词也必须绑定同一个引擎 ID。两路可分别指定默认值，支持统一[会话覆盖](../realtime-api/aha-v1.md#会话软提示词)。校验和发布时会在可管理实例上核对默认值是否已加载。在线转写必须用独立节点，可任选引擎，始终忽略默认值及会话覆盖。
 
 ## 生命周期接口
 

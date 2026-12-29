@@ -1546,3 +1546,28 @@ async def test_soft_prompt_resolution_in_graph(assets, override, expected):
     assert [output.name async for output in graph.stream(_chunks(), request)] == ["primary_transcript"]
     assert asr.prompts == [expected]
     assert definition.nodes[-1].config.soft_prompt == "names"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", [{}, {"soft_prompt": "custom"}, {"soft_prompt": None}])
+async def test_online_transcription_never_receives_a_prompt(assets, override):
+    definition = _dual_definition()
+    definition.nodes[-1].config.soft_prompt = "legacy"
+    update = VadInferencer.Update(boundaries=((0, 8),), processed_samples=8)
+    preview = _Asr()
+    graph = AudioWorkflowRuntime(
+        plan=compile_audio_graph(definition, assets=assets),
+        inferencers={
+            "physical": _Vad([update]), "asr": _Asr(),
+            "interim-physical": _Vad([update]), "interim-asr": preview,
+        },
+        runtime_config=AudioRuntimeConfig(2, 8), asr_semaphore=asyncio.Semaphore(2),
+    )
+    request = AudioInferenceRequest(
+        recognition=AsrInferencer.Options(4, "zh-CN", **override), include_interim_transcripts=True,
+    )
+    assert "interim_transcript" in [o.name async for o in graph.stream(_chunks(), request)]
+    assert preview.prompts == [None]
+    definition.outputs[1].source.node_id = "asr"
+    with pytest.raises(AudioGraphValidationError, match="在线转写必须使用独立"):
+        compile_audio_graph(definition, assets=assets)

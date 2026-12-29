@@ -18,6 +18,8 @@ from audio_harness.agent_backends.catalog import (
 )
 from audio_harness.api.routers.agent_backends import create_agent_backend_router
 from audio_harness.api.routers.data_plane import create_data_plane_router
+from audio_harness.api.routers.soft_prompts import create_soft_prompt_router
+from audio_harness.engines.soft_prompts import SoftPromptError
 from audio_harness.api.routers.engines import create_engine_router
 from audio_harness.api.routers.models import create_model_router
 from audio_harness.api.routers.runtime import (
@@ -122,6 +124,10 @@ def create_http_app(
     web_dist: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Audio Harness", version="1.0.0")
+
+    @app.exception_handler(SoftPromptError)
+    async def soft_prompt_handler(_request: Request, exc: SoftPromptError):
+        return _error(exc.status, exc.code, str(exc))
 
     @app.exception_handler(RequestValidationError)
     async def request_validation_handler(
@@ -235,6 +241,7 @@ def create_http_app(
         return _error(500, "service_error", str(exc))
 
     app.include_router(create_engine_router(catalog))
+    app.include_router(create_soft_prompt_router(catalog, workflows, voice_agents))
     app.include_router(create_model_router(models))
     if agent_backends is not None:
         app.include_router(create_agent_backend_router(agent_backends))

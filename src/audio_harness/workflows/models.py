@@ -378,6 +378,13 @@ class AudioWorkflowDocument(StrictModel):
     outputs: list[NamedOutputBinding]
     layout: dict[str, NodePosition] = Field(default_factory=dict)
 
+    @property
+    def formal_asr_ids(self) -> set[str]:
+        return {
+            binding.source.node_id for binding in self.outputs
+            if binding.name in {"primary_transcript", "speaker_transcript"}
+        }
+
     @model_validator(mode="after")
     def migrate_detection_audio_port(self) -> "AudioWorkflowDocument":
         """把旧版降噪到 VAD 的 audio 连线归一化到专用检测端口。"""

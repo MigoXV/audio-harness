@@ -57,7 +57,7 @@ interface Props {
   document: AudioWorkflowDocument;
   nodeTypes: AudioNodeType[];
   engines: EngineAsset[];
-  vectorApi: Pick<AudioHarnessApi, "getVectorInfrastructure" | "listVectorSpaces">;
+  api: AudioHarnessApi;
   diagnostics: GraphDiagnostic[];
   desktopLayout: boolean;
   sidebarOpen: boolean;
@@ -89,7 +89,7 @@ function AudioGraphEditorInner({
   document,
   nodeTypes,
   engines,
-  vectorApi,
+  api,
   diagnostics,
   desktopLayout,
   sidebarOpen,
@@ -270,8 +270,8 @@ function AudioGraphEditorInner({
     queryKey: ["workflow-voiceprint-spaces"],
     enabled: needsSpaces || pendingTemplate === "meeting_streaming" || pendingTemplate === "voice_agent",
     queryFn: async ({ signal }) => {
-      const infrastructure = await vectorApi.getVectorInfrastructure(signal);
-      return infrastructure.configured ? vectorApi.listVectorSpaces(signal) : [];
+      const infrastructure = await api.getVectorInfrastructure(signal);
+      return infrastructure.configured ? api.listVectorSpaces(signal) : [];
     },
   });
   const vectorSpaces = spaces.data ?? [];
@@ -384,7 +384,11 @@ function AudioGraphEditorInner({
         name: connection.targetHandle,
         source: { kind: "node", node_id: connection.source, port: connection.sourceHandle },
       });
-      onChange({ ...document, outputs });
+      const nodes = connection.targetHandle === "interim_transcript" ? document.nodes.map(node =>
+        node.kind === "asr" && node.id === connection.source && node.config?.soft_prompt
+          ? { ...node, config: { ...node.config, soft_prompt: null } } : node
+      ) : document.nodes;
+      onChange({ ...document, outputs, nodes });
       return;
     }
     onChange({
@@ -700,7 +704,7 @@ function AudioGraphEditorInner({
 
   const draftSpec = nodeDraft && specs.get(nodeDraft.kind);
   const nodeSetup = nodeDraft && draftSpec && <WorkflowNodeSetup
-    key={nodeDraft.kind} draft={nodeDraft} spec={draftSpec} engines={engines} vectorSpaces={vectorSpaces} vectorError={vectorError}
+    api={api} key={nodeDraft.kind} draft={nodeDraft} spec={draftSpec} engines={engines} vectorSpaces={vectorSpaces} vectorError={vectorError}
     desktop={desktopLayout} onBack={returnToNodePicker} onClose={closeNodeSetup} onAdd={addNode}
   />;
 
@@ -987,7 +991,9 @@ function AudioGraphEditorInner({
             selected && selectedSpec ? (
               <>
                 <TextField label="节点 ID" value={selected.id} disabled />
-                <WorkflowNodeParameters node={selected} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={updateNode} />
+                <WorkflowNodeParameters api={api} engines={engines}
+                  interim={outputs.some(item => item.name === "interim_transcript" && item.source.node_id === selected.id)}
+                  node={selected} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={updateNode} />
                 {selectedSpec.required_api != null && <EngineDetailLink engineId={selected.engine_id} />}
                 <Button
                   variant="ghost"

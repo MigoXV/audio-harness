@@ -2,6 +2,7 @@
 syntax = "proto3";
 package aha.grpc.v1;
 import "audio_harness/protos/aha_grpc/v1/aha_common.proto";
+import "audio_harness/protos/aha_grpc/v1/aha_extensions.proto";
 import "google/protobuf/struct.proto";
 
 
@@ -102,6 +103,7 @@ message ClientAhaRealtimeTranscriptionSessionAudioInputFormatValue {
     ClientAhaAudioPCM value_1 = 1;
     ClientAudioPCMU value_2 = 2;
     ClientAudioPCMA value_3 = 3;
+    ClientAhaAudioOpus value_4 = 5;
     google.protobuf.NullValue null = 4;
   }
 }
@@ -186,6 +188,8 @@ message ClientAudioTranscription {
   optional ClientAudioTranscriptionLanguagesValue languages = 4;
   optional ClientAudioTranscriptionModelValue model = 5;
   optional ClientAudioTranscriptionPromptValue prompt = 6;
+  optional ClientAudioTranscriptionSoftPromptValue soft_prompt = 8;
+  optional ClientAudioTranscriptionExtraValue extra = 9;
   map<string, JsonValue> additional_properties = 7;
 }
 
@@ -194,6 +198,17 @@ message ClientAudioTranscriptionDelayValue {
     string value_1 = 1;
     google.protobuf.NullValue null = 2;
   }
+}
+
+message ClientAudioTranscriptionExtraValue {
+  oneof kind {
+    ClientAudioTranscriptionExtraValueValue1Map value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAudioTranscriptionExtraValueValue1Map {
+  map<string, JsonValue> values = 1;
 }
 
 message ClientAudioTranscriptionKeywordsValue {
@@ -234,6 +249,13 @@ message ClientAudioTranscriptionModelValue {
 }
 
 message ClientAudioTranscriptionPromptValue {
+  oneof kind {
+    string value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAudioTranscriptionSoftPromptValue {
   oneof kind {
     string value_1 = 1;
     google.protobuf.NullValue null = 2;
@@ -415,6 +437,7 @@ message ClientServerVad {
   optional ClientServerVadPrefixPaddingMsValue prefix_padding_ms = 5;
   optional ClientServerVadSilenceDurationMsValue silence_duration_ms = 6;
   optional ClientServerVadThresholdValue threshold = 7;
+  optional ClientServerVadPostProcessingValue post_processing = 9;
   map<string, JsonValue> additional_properties = 8;
 }
 
@@ -435,6 +458,13 @@ message ClientServerVadIdleTimeoutMsValue {
 message ClientServerVadInterruptResponseValue {
   oneof kind {
     bool value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientServerVadPostProcessingValue {
+  oneof kind {
+    ClientAhaVadPostProcessing value_1 = 1;
     google.protobuf.NullValue null = 2;
   }
 }
@@ -562,6 +592,7 @@ message ServerAhaRealtimeTranscriptionSessionAudioInputFormatValue {
     ServerAhaAudioPCM value_1 = 1;
     ServerAudioPCMU value_2 = 2;
     ServerAudioPCMA value_3 = 3;
+    ServerAhaAudioOpus value_4 = 5;
     google.protobuf.NullValue null = 4;
   }
 }
@@ -681,6 +712,8 @@ message ServerAudioTranscription {
   optional ServerAudioTranscriptionLanguagesValue languages = 4;
   optional ServerAudioTranscriptionModelValue model = 5;
   optional ServerAudioTranscriptionPromptValue prompt = 6;
+  optional ServerAudioTranscriptionSoftPromptValue soft_prompt = 8;
+  optional ServerAudioTranscriptionExtraValue extra = 9;
   map<string, JsonValue> additional_properties = 7;
 }
 
@@ -689,6 +722,17 @@ message ServerAudioTranscriptionDelayValue {
     string value_1 = 1;
     google.protobuf.NullValue null = 2;
   }
+}
+
+message ServerAudioTranscriptionExtraValue {
+  oneof kind {
+    ServerAudioTranscriptionExtraValueValue1Map value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAudioTranscriptionExtraValueValue1Map {
+  map<string, JsonValue> values = 1;
 }
 
 message ServerAudioTranscriptionKeywordsValue {
@@ -729,6 +773,13 @@ message ServerAudioTranscriptionModelValue {
 }
 
 message ServerAudioTranscriptionPromptValue {
+  oneof kind {
+    string value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAudioTranscriptionSoftPromptValue {
   oneof kind {
     string value_1 = 1;
     google.protobuf.NullValue null = 2;
@@ -890,6 +941,7 @@ message ServerServerVad {
   optional ServerServerVadPrefixPaddingMsValue prefix_padding_ms = 5;
   optional ServerServerVadSilenceDurationMsValue silence_duration_ms = 6;
   optional ServerServerVadThresholdValue threshold = 7;
+  optional ServerServerVadPostProcessingValue post_processing = 9;
   map<string, JsonValue> additional_properties = 8;
 }
 
@@ -910,6 +962,13 @@ message ServerServerVadIdleTimeoutMsValue {
 message ServerServerVadInterruptResponseValue {
   oneof kind {
     bool value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerServerVadPostProcessingValue {
+  oneof kind {
+    ServerAhaVadPostProcessing value_1 = 1;
     google.protobuf.NullValue null = 2;
   }
 }

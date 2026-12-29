@@ -2,21 +2,26 @@
 
 [[package]]
 name = "aha-python"
-version = "0.1.0"
+version = "0.2.0"
 description = "Audio Harness 同步与异步 Python SDK 及共享 Realtime 契约"
 optional = false
-python-versions = "<3.13,>=3.10"
+python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "aha_python-0.1.0-py3-none-any.whl", hash = "sha256:d965a6a208065c4c19fe5767268da18c49b98dc4a026ed17c611c947aeaa5066"},
-    {file = "aha_python-0.1.0.tar.gz", hash = "sha256:d83d79f603593ebbb57a6a339d891ebf59bdc7dc6d40e3e41f8b16634a29c514"},
+    {file = "aha_python-0.2.0-py3-none-any.whl", hash = "sha256:2ad7fe70a3a28e8af0f15a4089c5d5ded167833a61c40b35f663af7cf05565ab"},
+    {file = "aha_python-0.2.0.tar.gz", hash = "sha256:40b0618d83ccd8ca24a59f551ab6509ebed413a504d2e10f1b1d9838d05ef72e"},
 ]
 
 [package.dependencies]
-openai = ">=2.50.0,<2.51.0"
-pydantic = ">=2.13.0,<3.0.0"
-typer = ">=0.20.0,<0.21.0"
-websockets = ">=15,<16"
+httpx = ">=0.27,<1"
+openai = ">=2.50,<4"
+pydantic = ">=2.12,<3"
+websockets = ">=15,<18"
+
+[package.source]
+type = "legacy"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+reference = "tuna"
 
 [[package]]
 name = "aioice"
@@ -3728,4 +3733,4 @@ reference = "tuna"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.13"
-content-hash = "0a1386de84023aab9216d205f640e02bba66f80ab79257a6d149c9c8f0343439"
+content-hash = "c09b5a40dcff72900aed902e0d774613386d21ef8c1a2e6c60ea3bc4713212f6"

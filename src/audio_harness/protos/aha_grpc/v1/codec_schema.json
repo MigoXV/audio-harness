@@ -143,6 +143,30 @@
       "title": "AhaAgentBackendQuestionResponseEvent",
       "type": "object"
     },
+    "ClientAhaAudioOpus": {
+      "description": "每条 WebSocket 二进制消息承载一个单声道 Opus 包，rate 为解码输出采样率。",
+      "properties": {
+        "rate": {
+          "enum": [
+            16000,
+            24000
+          ],
+          "title": "Rate",
+          "type": "integer"
+        },
+        "type": {
+          "const": "audio/opus",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "rate"
+      ],
+      "title": "AhaAudioOpus",
+      "type": "object"
+    },
     "ClientAhaAudioPCM": {
       "additionalProperties": true,
       "description": "Audio Harness PCM extension supporting 16 and 24 kHz input.",
@@ -178,6 +202,139 @@
         }
       },
       "title": "AhaAudioPCM",
+      "type": "object"
+    },
+    "ClientAhaAudioTranscription": {
+      "additionalProperties": true,
+      "description": "Transcription settings with a named soft prompt and engine-specific options.",
+      "properties": {
+        "delay": {
+          "anyOf": [
+            {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delay"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ClientJsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extra"
+        },
+        "keywords": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keywords"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "languages": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Languages"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "enum": [
+                "whisper-1",
+                "gpt-transcribe",
+                "gpt-live-transcribe",
+                "gpt-4o-mini-transcribe",
+                "gpt-4o-mini-transcribe-2025-12-15",
+                "gpt-4o-transcribe",
+                "gpt-4o-transcribe-diarize",
+                "gpt-realtime-whisper"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt"
+        },
+        "soft_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Soft Prompt"
+        }
+      },
+      "title": "AhaAudioTranscription",
       "type": "object"
     },
     "ClientAhaRealtimeAudioConfig": {
@@ -543,6 +700,9 @@
               "$ref": "#/$defs/ClientAudioPCMA"
             },
             {
+              "$ref": "#/$defs/ClientAhaAudioOpus"
+            },
+            {
               "type": "null"
             }
           ],
@@ -632,6 +792,104 @@
       "title": "AhaRealtimeTranscriptionSessionCreateRequest",
       "type": "object"
     },
+    "ClientAhaServerVad": {
+      "additionalProperties": true,
+      "properties": {
+        "create_response": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Create Response"
+        },
+        "idle_timeout_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idle Timeout Ms"
+        },
+        "interrupt_response": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interrupt Response"
+        },
+        "post_processing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientAhaVadPostProcessing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prefix_padding_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prefix Padding Ms"
+        },
+        "silence_duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Silence Duration Ms"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "type": {
+          "const": "server_vad",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AhaServerVad",
+      "type": "object"
+    },
     "ClientAhaSessionUpdateEvent": {
       "additionalProperties": true,
       "properties": {
@@ -669,6 +927,93 @@
         "type"
       ],
       "title": "AhaSessionUpdateEvent",
+      "type": "object"
+    },
+    "ClientAhaVadPostProcessing": {
+      "additionalProperties": false,
+      "description": "FireRedVAD 的流式后处理参数，时长和窗口以帧计。",
+      "properties": {
+        "max_speech_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Speech Frame"
+        },
+        "min_silence_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Silence Frame"
+        },
+        "min_speech_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Speech Frame"
+        },
+        "pad_start_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pad Start Frame"
+        },
+        "smooth_window_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Smooth Window Size"
+        },
+        "speech_threshold": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Threshold"
+        }
+      },
+      "title": "AhaVadPostProcessing",
       "type": "object"
     },
     "ClientAllowedToolsMcpToolFilter": {
@@ -784,6 +1129,7 @@
     },
     "ClientAudioTranscription": {
       "additionalProperties": true,
+      "description": "Transcription settings with a named soft prompt and engine-specific options.",
       "properties": {
         "delay": {
           "anyOf": [
@@ -803,6 +1149,21 @@
           ],
           "default": null,
           "title": "Delay"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ClientJsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extra"
         },
         "keywords": {
           "anyOf": [
@@ -882,9 +1243,21 @@
           ],
           "default": null,
           "title": "Prompt"
+        },
+        "soft_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Soft Prompt"
         }
       },
-      "title": "AudioTranscription",
+      "title": "AhaAudioTranscription",
       "type": "object"
     },
     "ClientConversationItemCreateEvent": {
@@ -1158,6 +1531,7 @@
       "title": "InputAudioBufferCommitEvent",
       "type": "object"
     },
+    "ClientJsonValue": {},
     "ClientMcp": {
       "additionalProperties": true,
       "description": "Give the model access to additional tools via remote Model Context Protocol\n(MCP) servers. [Learn more about MCP](https://platform.openai.com/docs/guides/tools-remote-mcp).",
@@ -3768,7 +4142,6 @@
     },
     "ClientServerVad": {
       "additionalProperties": true,
-      "description": "Server-side voice activity detection (VAD) which flips on when user speech is detected and off after a period of silence.",
       "properties": {
         "create_response": {
           "anyOf": [
@@ -3805,6 +4178,17 @@
           ],
           "default": null,
           "title": "Interrupt Response"
+        },
+        "post_processing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientAhaVadPostProcessing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "prefix_padding_ms": {
           "anyOf": [
@@ -3851,7 +4235,7 @@
       "required": [
         "type"
       ],
-      "title": "ServerVad",
+      "title": "AhaServerVad",
       "type": "object"
     },
     "ClientSessionUpdateEvent": {
@@ -4750,6 +5134,30 @@
       "title": "AhaAgentBackendTurnEvent",
       "type": "object"
     },
+    "ServerAhaAudioOpus": {
+      "description": "每条 WebSocket 二进制消息承载一个单声道 Opus 包，rate 为解码输出采样率。",
+      "properties": {
+        "rate": {
+          "enum": [
+            16000,
+            24000
+          ],
+          "title": "Rate",
+          "type": "integer"
+        },
+        "type": {
+          "const": "audio/opus",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "rate"
+      ],
+      "title": "AhaAudioOpus",
+      "type": "object"
+    },
     "ServerAhaAudioPCM": {
       "additionalProperties": true,
       "description": "Audio Harness PCM extension supporting 16 and 24 kHz input.",
@@ -4785,6 +5193,139 @@
         }
       },
       "title": "AhaAudioPCM",
+      "type": "object"
+    },
+    "ServerAhaAudioTranscription": {
+      "additionalProperties": true,
+      "description": "Transcription settings with a named soft prompt and engine-specific options.",
+      "properties": {
+        "delay": {
+          "anyOf": [
+            {
+              "enum": [
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delay"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ServerJsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extra"
+        },
+        "keywords": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keywords"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "languages": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Languages"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "enum": [
+                "whisper-1",
+                "gpt-transcribe",
+                "gpt-live-transcribe",
+                "gpt-4o-mini-transcribe",
+                "gpt-4o-mini-transcribe-2025-12-15",
+                "gpt-4o-transcribe",
+                "gpt-4o-transcribe-diarize",
+                "gpt-realtime-whisper"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt"
+        },
+        "soft_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Soft Prompt"
+        }
+      },
+      "title": "AhaAudioTranscription",
       "type": "object"
     },
     "ServerAhaDiarizationClusterAssignment": {
@@ -5679,6 +6220,9 @@
               "$ref": "#/$defs/ServerAudioPCMA"
             },
             {
+              "$ref": "#/$defs/ServerAhaAudioOpus"
+            },
+            {
               "type": "null"
             }
           ],
@@ -5766,6 +6310,104 @@
         "type"
       ],
       "title": "AhaRealtimeTranscriptionSessionCreateRequest",
+      "type": "object"
+    },
+    "ServerAhaServerVad": {
+      "additionalProperties": true,
+      "properties": {
+        "create_response": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Create Response"
+        },
+        "idle_timeout_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idle Timeout Ms"
+        },
+        "interrupt_response": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interrupt Response"
+        },
+        "post_processing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServerAhaVadPostProcessing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prefix_padding_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prefix Padding Ms"
+        },
+        "silence_duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Silence Duration Ms"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Threshold"
+        },
+        "type": {
+          "const": "server_vad",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "AhaServerVad",
       "type": "object"
     },
     "ServerAhaSessionCreatedEvent": {
@@ -6332,6 +6974,93 @@
       "title": "AhaVadPhysicalSpeechStoppedEvent",
       "type": "object"
     },
+    "ServerAhaVadPostProcessing": {
+      "additionalProperties": false,
+      "description": "FireRedVAD 的流式后处理参数，时长和窗口以帧计。",
+      "properties": {
+        "max_speech_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Speech Frame"
+        },
+        "min_silence_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Silence Frame"
+        },
+        "min_speech_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Speech Frame"
+        },
+        "pad_start_frame": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pad Start Frame"
+        },
+        "smooth_window_size": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Smooth Window Size"
+        },
+        "speech_threshold": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Threshold"
+        }
+      },
+      "title": "AhaVadPostProcessing",
+      "type": "object"
+    },
     "ServerAhaVadProgressEvent": {
       "additionalProperties": false,
       "properties": {
@@ -6761,6 +7490,7 @@
     },
     "ServerAudioTranscription": {
       "additionalProperties": true,
+      "description": "Transcription settings with a named soft prompt and engine-specific options.",
       "properties": {
         "delay": {
           "anyOf": [
@@ -6780,6 +7510,21 @@
           ],
           "default": null,
           "title": "Delay"
+        },
+        "extra": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ServerJsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extra"
         },
         "keywords": {
           "anyOf": [
@@ -6859,9 +7604,21 @@
           ],
           "default": null,
           "title": "Prompt"
+        },
+        "soft_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Soft Prompt"
         }
       },
-      "title": "AudioTranscription",
+      "title": "AhaAudioTranscription",
       "type": "object"
     },
     "ServerCachedTokensDetails": {
@@ -7697,6 +8454,7 @@
       "title": "InputAudioBufferTimeoutTriggered",
       "type": "object"
     },
+    "ServerJsonValue": {},
     "ServerLogProbProperties": {
       "additionalProperties": true,
       "description": "A log probability object.",
@@ -11201,7 +11959,6 @@
     },
     "ServerServerVad": {
       "additionalProperties": true,
-      "description": "Server-side voice activity detection (VAD) which flips on when user speech is detected and off after a period of silence.",
       "properties": {
         "create_response": {
           "anyOf": [
@@ -11238,6 +11995,17 @@
           ],
           "default": null,
           "title": "Interrupt Response"
+        },
+        "post_processing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServerAhaVadPostProcessing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "prefix_padding_ms": {
           "anyOf": [
@@ -11284,7 +12052,7 @@
       "required": [
         "type"
       ],
-      "title": "ServerVad",
+      "title": "AhaServerVad",
       "type": "object"
     },
     "ServerSessionCreatedEvent": {
@@ -12215,6 +12983,19 @@
       ],
       "kind": "union"
     },
+    "ClientAhaAudioOpus": {
+      "fields": {
+        "rate": {
+          "kind": "integer",
+          "proto": "int64"
+        },
+        "type": {
+          "kind": "string",
+          "proto": "string"
+        }
+      },
+      "kind": "object"
+    },
     "ClientAhaAudioPCM": {
       "extra": "additional_properties",
       "fields": {
@@ -13111,6 +13892,16 @@
           }
         },
         {
+          "field": "value_4",
+          "schema": {
+            "$ref": "#/$defs/ClientAhaAudioOpus"
+          },
+          "spec": {
+            "kind": "message",
+            "proto": "ClientAhaAudioOpus"
+          }
+        },
+        {
           "field": "null",
           "schema": {
             "type": "null"
@@ -13380,6 +14171,192 @@
       ],
       "kind": "union"
     },
+    "ClientAhaVadPostProcessing": {
+      "fields": {
+        "max_speech_frame": {
+          "kind": "message",
+          "proto": "ClientAhaVadPostProcessingMaxSpeechFrameValue"
+        },
+        "min_silence_frame": {
+          "kind": "message",
+          "proto": "ClientAhaVadPostProcessingMinSilenceFrameValue"
+        },
+        "min_speech_frame": {
+          "kind": "message",
+          "proto": "ClientAhaVadPostProcessingMinSpeechFrameValue"
+        },
+        "pad_start_frame": {
+          "kind": "message",
+          "proto": "ClientAhaVadPostProcessingPadStartFrameValue"
+        },
+        "smooth_window_size": {
+          "kind": "message",
+          "proto": "ClientAhaVadPostProcessingSmoothWindowSizeValue"
+        },
+        "speech_threshold": {
+          "kind": "message",
+          "proto": "ClientAhaVadPostProcessingSpeechThresholdValue"
+        }
+      },
+      "kind": "object"
+    },
+    "ClientAhaVadPostProcessingMaxSpeechFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAhaVadPostProcessingMinSilenceFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAhaVadPostProcessingMinSpeechFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAhaVadPostProcessingPadStartFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAhaVadPostProcessingSmoothWindowSizeValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAhaVadPostProcessingSpeechThresholdValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "spec": {
+            "kind": "number",
+            "proto": "double"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
     "ClientAllowedToolsMcpToolFilter": {
       "extra": "additional_properties",
       "fields": {
@@ -13599,6 +14576,10 @@
           "kind": "message",
           "proto": "ClientAudioTranscriptionDelayValue"
         },
+        "extra": {
+          "kind": "message",
+          "proto": "ClientAudioTranscriptionExtraValue"
+        },
         "keywords": {
           "kind": "message",
           "proto": "ClientAudioTranscriptionKeywordsValue"
@@ -13618,6 +14599,10 @@
         "prompt": {
           "kind": "message",
           "proto": "ClientAudioTranscriptionPromptValue"
+        },
+        "soft_prompt": {
+          "kind": "message",
+          "proto": "ClientAudioTranscriptionSoftPromptValue"
         }
       },
       "kind": "object"
@@ -13653,6 +14638,41 @@
         }
       ],
       "kind": "union"
+    },
+    "ClientAudioTranscriptionExtraValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "additionalProperties": {
+              "$ref": "#/$defs/ClientJsonValue"
+            },
+            "type": "object"
+          },
+          "spec": {
+            "kind": "message",
+            "proto": "ClientAudioTranscriptionExtraValueValue1Map"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAudioTranscriptionExtraValueValue1Map": {
+      "item": {
+        "kind": "json",
+        "proto": "JsonValue"
+      },
+      "kind": "map"
     },
     "ClientAudioTranscriptionKeywordsValue": {
       "cases": [
@@ -13795,6 +14815,31 @@
       "kind": "union"
     },
     "ClientAudioTranscriptionPromptValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "type": "string"
+          },
+          "spec": {
+            "kind": "string",
+            "proto": "string"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientAudioTranscriptionSoftPromptValue": {
       "cases": [
         {
           "field": "value_1",
@@ -18392,6 +19437,10 @@
           "kind": "message",
           "proto": "ClientServerVadInterruptResponseValue"
         },
+        "post_processing": {
+          "kind": "message",
+          "proto": "ClientServerVadPostProcessingValue"
+        },
         "prefix_padding_ms": {
           "kind": "message",
           "proto": "ClientServerVadPrefixPaddingMsValue"
@@ -18471,6 +19520,31 @@
           "spec": {
             "kind": "boolean",
             "proto": "bool"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ClientServerVadPostProcessingValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "$ref": "#/$defs/ClientAhaVadPostProcessing"
+          },
+          "spec": {
+            "kind": "message",
+            "proto": "ClientAhaVadPostProcessing"
           }
         },
         {
@@ -19956,6 +21030,19 @@
       ],
       "kind": "union"
     },
+    "ServerAhaAudioOpus": {
+      "fields": {
+        "rate": {
+          "kind": "integer",
+          "proto": "int64"
+        },
+        "type": {
+          "kind": "string",
+          "proto": "string"
+        }
+      },
+      "kind": "object"
+    },
     "ServerAhaAudioPCM": {
       "extra": "additional_properties",
       "fields": {
@@ -21424,6 +22511,16 @@
           }
         },
         {
+          "field": "value_4",
+          "schema": {
+            "$ref": "#/$defs/ServerAhaAudioOpus"
+          },
+          "spec": {
+            "kind": "message",
+            "proto": "ServerAhaAudioOpus"
+          }
+        },
+        {
           "field": "null",
           "schema": {
             "type": "null"
@@ -22286,6 +23383,192 @@
       ],
       "kind": "union"
     },
+    "ServerAhaVadPostProcessing": {
+      "fields": {
+        "max_speech_frame": {
+          "kind": "message",
+          "proto": "ServerAhaVadPostProcessingMaxSpeechFrameValue"
+        },
+        "min_silence_frame": {
+          "kind": "message",
+          "proto": "ServerAhaVadPostProcessingMinSilenceFrameValue"
+        },
+        "min_speech_frame": {
+          "kind": "message",
+          "proto": "ServerAhaVadPostProcessingMinSpeechFrameValue"
+        },
+        "pad_start_frame": {
+          "kind": "message",
+          "proto": "ServerAhaVadPostProcessingPadStartFrameValue"
+        },
+        "smooth_window_size": {
+          "kind": "message",
+          "proto": "ServerAhaVadPostProcessingSmoothWindowSizeValue"
+        },
+        "speech_threshold": {
+          "kind": "message",
+          "proto": "ServerAhaVadPostProcessingSpeechThresholdValue"
+        }
+      },
+      "kind": "object"
+    },
+    "ServerAhaVadPostProcessingMaxSpeechFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAhaVadPostProcessingMinSilenceFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAhaVadPostProcessingMinSpeechFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAhaVadPostProcessingPadStartFrameValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAhaVadPostProcessingSmoothWindowSizeValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "spec": {
+            "kind": "integer",
+            "proto": "int64"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAhaVadPostProcessingSpeechThresholdValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "spec": {
+            "kind": "number",
+            "proto": "double"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
     "ServerAhaVadProgressEvent": {
       "fields": {
         "event_id": {
@@ -22895,6 +24178,10 @@
           "kind": "message",
           "proto": "ServerAudioTranscriptionDelayValue"
         },
+        "extra": {
+          "kind": "message",
+          "proto": "ServerAudioTranscriptionExtraValue"
+        },
         "keywords": {
           "kind": "message",
           "proto": "ServerAudioTranscriptionKeywordsValue"
@@ -22914,6 +24201,10 @@
         "prompt": {
           "kind": "message",
           "proto": "ServerAudioTranscriptionPromptValue"
+        },
+        "soft_prompt": {
+          "kind": "message",
+          "proto": "ServerAudioTranscriptionSoftPromptValue"
         }
       },
       "kind": "object"
@@ -22949,6 +24240,41 @@
         }
       ],
       "kind": "union"
+    },
+    "ServerAudioTranscriptionExtraValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "additionalProperties": {
+              "$ref": "#/$defs/ServerJsonValue"
+            },
+            "type": "object"
+          },
+          "spec": {
+            "kind": "message",
+            "proto": "ServerAudioTranscriptionExtraValueValue1Map"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAudioTranscriptionExtraValueValue1Map": {
+      "item": {
+        "kind": "json",
+        "proto": "JsonValue"
+      },
+      "kind": "map"
     },
     "ServerAudioTranscriptionKeywordsValue": {
       "cases": [
@@ -23091,6 +24417,31 @@
       "kind": "union"
     },
     "ServerAudioTranscriptionPromptValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "type": "string"
+          },
+          "spec": {
+            "kind": "string",
+            "proto": "string"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerAudioTranscriptionSoftPromptValue": {
       "cases": [
         {
           "field": "value_1",
@@ -29364,6 +30715,10 @@
           "kind": "message",
           "proto": "ServerServerVadInterruptResponseValue"
         },
+        "post_processing": {
+          "kind": "message",
+          "proto": "ServerServerVadPostProcessingValue"
+        },
         "prefix_padding_ms": {
           "kind": "message",
           "proto": "ServerServerVadPrefixPaddingMsValue"
@@ -29443,6 +30798,31 @@
           "spec": {
             "kind": "boolean",
             "proto": "bool"
+          }
+        },
+        {
+          "field": "null",
+          "schema": {
+            "type": "null"
+          },
+          "spec": {
+            "kind": "null",
+            "proto": "google.protobuf.NullValue"
+          }
+        }
+      ],
+      "kind": "union"
+    },
+    "ServerServerVadPostProcessingValue": {
+      "cases": [
+        {
+          "field": "value_1",
+          "schema": {
+            "$ref": "#/$defs/ServerAhaVadPostProcessing"
+          },
+          "spec": {
+            "kind": "message",
+            "proto": "ServerAhaVadPostProcessing"
           }
         },
         {

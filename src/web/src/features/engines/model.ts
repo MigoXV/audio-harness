@@ -86,6 +86,20 @@ export function validateForm(form: EngineForm): { payload: EngineWritePayload; e
     const value = payload[key];
     if (value != null && (!Number.isFinite(value) || value <= 0)) errors[key] = "请输入大于 0 的秒数。";
   }
+  const management = payload.details?.soft_prompt_base_url;
+  if (payload.details && management !== undefined) {
+    const details = { ...payload.details };
+    const value = typeof management === "string" ? management.trim() : "";
+    if (payload.api !== "ux_speech" || !value) delete details.soft_prompt_base_url;
+    else {
+      details.soft_prompt_base_url = value;
+      try {
+        const url = new URL(value);
+        if (!/^https?:\/\//i.test(value) || /\s/.test(value) || url.username || url.password || url.hash || url.port === "0") throw new Error();
+      } catch { errors["details.soft_prompt_base_url"] = "请填写不含凭证的 HTTP(S) 管理地址。"; }
+    }
+    payload.details = details;
+  }
   if (payload.api === "aha_realtime_asr") {
     try {
       const url = new URL(payload.target);

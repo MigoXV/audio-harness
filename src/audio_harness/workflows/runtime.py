@@ -831,7 +831,10 @@ class AudioWorkflowRuntime:
     ) -> None:
         definition = cast(AsrNode, node.definition)
         recognition = request.recognition
-        if recognition.soft_prompt is PromptDefault.INHERIT:
+        if node_id not in self._plan.definition.formal_asr_ids:
+            # 旧版在线节点也可能存有从主转写复制的默认值。
+            recognition = recognition._replace(soft_prompt=None)
+        elif recognition.soft_prompt is PromptDefault.INHERIT:
             recognition = recognition._replace(soft_prompt=definition.config.soft_prompt)
         inferencer = self._asr_inferencers[node_id]
         source_states: dict[str, _SourceTranscriptState] = {}

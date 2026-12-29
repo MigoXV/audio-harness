@@ -6,6 +6,7 @@ export type EngineKind = Schemas["EngineKind"];
 export type EngineApi = Schemas["EngineApi"];
 export type EngineProtocol = Schemas["EngineProtocol"];
 export type EngineStatus = Schemas["EngineStatus"];
+export type SoftPrompt = Schemas["SoftPromptRead"];
 export type EngineAsset = Schemas["EngineRead"];
 export type EngineListResponse = Schemas["EngineList"];
 export type EngineValidation = Schemas["EngineValidationRead"];
@@ -95,6 +96,10 @@ export interface AudioHarnessApi {
   validateEngines(): Promise<EngineValidation>;
   probeEngine(engineId: string): Promise<EngineValidationResult>;
   getEngineUsage(engineId: string, signal?: AbortSignal): Promise<Schemas["EngineUsageRead"]>;
+  listSoftPrompts(engineId: string, signal?: AbortSignal): Promise<SoftPrompt[]>;
+  getSoftPromptUsage(engineId: string, id: string, signal?: AbortSignal): Promise<Schemas["SoftPromptUsage"]>;
+  uploadSoftPrompt(engineId: string, data: FormData, replaceId?: string): Promise<SoftPrompt>;
+  deleteSoftPrompt(engineId: string, id: string): Promise<void>;
   listEngineModels(engineId: string, signal?: AbortSignal): Promise<EngineModelList>;
   listEnginePresetVoices(engineId: string, signal?: AbortSignal): Promise<EnginePresetVoiceList>;
 

@@ -1269,3 +1269,133 @@ async def test_voice_agent_list_only_returns_display_bindings_from_current_draft
         "responses_model": None,
         "tts_engine_name": None,
     }
+
+
+@pytest.mark.asyncio
+async def test_soft_prompt_management_url_is_optional_and_only_for_uxspeech(control_plane):
+    client = control_plane.client
+    body = engine_payload("qwen", kind="asr", api="ux_speech")
+    for url in ("grpc:50051", "http://a:b@host", "ftp://host", "http://a#b", 42):
+        body["details"] = {"soft_prompt_base_url": url}
+        response = await client.post("/api/v1/engines", json=body)
+        assert response.status_code in (409, 422)
+    body["details"] = {"soft_prompt_base_url": "https://localhost:50052"}
+    response = await client.post("/api/v1/engines", json=body)
+    assert response.status_code == 201
+    assert response.json()["details"] == body["details"]
+    body.update(slug="aha", api="aha_realtime_asr", protocol="websocket", target="wss://localhost:50052")
+    assert (await client.post("/api/v1/engines", json=body)).status_code in (409, 422)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("api", ["ux_speech", "aha_realtime_asr"])
+async def test_soft_prompt_directory(control_plane, monkeypatch, api):
+    client = control_plane.client
+    body = engine_payload("directory", kind="asr", api=api)
+    if api == "ux_speech":
+        body["details"] = {"soft_prompt_base_url": "https://qwen.example"}
+    else:
+        body.update(protocol="websocket", target="wss://qwen.example/v1/realtime")
+    asset = (await client.post("/api/v1/engines", json=body)).json()
+    path = f"/api/v1/engines/{asset['id']}/soft-prompts"
+    prompt = dict(id="h60", object="adapter", model="qwen3-asr", type="prompt_tuning",
+                  config={"num_virtual_tokens": 64}, description="说明", details="明细")
+    calls = []
+
+    async def handle(_transport, request):
+        url = "https://qwen.example/v1/audio/transcriptions/adapters"
+        assert str(request.url) == (url if request.method in {"GET", "POST"} else url + "/h60")
+        calls.append((request.method, await request.aread()))
+        if request.method == "GET":
+            return httpx.Response(200, json={"object": "list", "data": [prompt]})
+        if request.method == "DELETE":
+            return httpx.Response(200, json={"object": "adapter.deleted", "id": "h60", "deleted": True})
+        return httpx.Response(200, json=prompt)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    item = {k: v for k, v in prompt.items() if k != "object"}
+    assert (await client.get(path)).json() == [item]
+    files = {"file": ("prompt.safetensors", b"test-weights")}
+    response = await client.post(path, data={"id": "h60", "description": "说明"}, files=files)
+    assert response.status_code == 201 and response.json() == item
+    assert b"test-weights" in calls[-1][1]
+    assert (await client.put(path + "/h60", data={"details": ""}, files=files)).json() == item
+    assert b'name="details"' in calls[-1][1] and b'name="description"' not in calls[-1][1]
+    assert (await client.get(path + "/h60/usage")).json() == {"references": []}
+    assert (await client.delete(path + "/h60")).status_code == 204
+    assert (await client.post(path, data={"id": ".."}, files=files)).status_code == 400
+    assert [method for method, _ in calls] == ["GET", "POST", "PUT", "DELETE"]
+
+
+@pytest.mark.asyncio
+async def test_soft_prompt_directory_error(control_plane, monkeypatch):
+    client = control_plane.client
+    body = engine_payload("unconfigured", kind="asr", api="ux_speech")
+    asset = (await client.post("/api/v1/engines", json=body)).json()
+    path = f"/api/v1/engines/{asset['id']}/soft-prompts"
+    assert (await client.get(path)).json()["error"]["code"] == "management_unconfigured"
+    body.update(slug="aha", api="aha_realtime_asr", protocol="websocket", target="ws://localhost")
+    asset = (await client.post("/api/v1/engines", json=body)).json()
+
+    async def forbidden(_transport, request):
+        return httpx.Response(405, json={"error": {"code": "readonly", "message": "read only"}})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+    response = await client.delete(f"/api/v1/engines/{asset['id']}/soft-prompts/test")
+    assert response.status_code == 405 and response.json()["error"]["code"] == "readonly"
+
+
+@pytest.mark.asyncio
+async def test_soft_prompt_validation_and_pinned_agent_references(control_plane, monkeypatch):
+    client = control_plane.client
+    vad, ux = await create_audio_engines(client)
+    url = "https://qwen.test:50052"
+    updated = await client.patch(f"/api/v1/engines/{ux}", json={"details": {"soft_prompt_base_url": url}})
+    assert updated.status_code == 200
+    body = engine_payload("aha", kind="asr", api="aha_realtime_asr", protocol="websocket")
+    body["target"] = "wss://qwen.test:50052/v1/realtime"
+    aha = (await client.post("/api/v1/engines", json=body)).json()["id"]
+    usage = f"/api/v1/engines/{aha}/soft-prompts/h60/usage"
+    path = "/api/v1/audio-workflows/default-audio"
+    draft = (await client.get(path + "/draft")).json()
+    document = draft["document"]
+    for node in document["nodes"]:
+        node["engine_id"] = vad if node["kind"] == "physical_vad" else ux
+    asr = next(node for node in document["nodes"] if node["kind"] == "asr")
+    asr["config"]["soft_prompt"] = "h60"
+    catalog = []
+
+    async def read(_transport, request):
+        assert str(request.url) == url + "/v1/audio/transcriptions/adapters"
+        return httpx.Response(200, json={"object": "list", "data": catalog})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", read)
+
+    async def save(revision):
+        result = await client.put(path + "/draft", json={"document": document, "expected_revision": revision})
+        assert result.is_success
+        return {"expected_revision": result.json()["revision"]}
+
+    first = await save(draft["revision"])
+    check = (await client.post(path + "/validate")).json()
+    assert not check["valid"] and check["diagnostics"][0]["code"] == "soft_prompt_not_found"
+    assert not (await client.post(path + "/publish", json=first)).is_success
+    catalog.append(dict(id="h60", object="adapter", type="prompt_tuning", model="qwen", config={"num_virtual_tokens": 64}))
+    assert (await client.post(path + "/publish", json=first)).is_success
+    refs = (await client.get(usage)).json()["references"]
+    assert len(refs) == 2 and "草稿" in refs[0] and "v1" in refs[1]
+    llm = await client.post("/api/v1/engines", json=engine_payload("llm", kind="llm", api="responses", protocol="https"))
+    tts = await client.post("/api/v1/engines", json=engine_payload("tts", kind="tts", api="qwen_tts_duplex"))
+    agent = await client.post("/api/v1/voice-agents", json={
+        "slug": "pinned", "name": "Pinned", "definition": {
+            "audio_workflow_id": "default-audio",
+            "responses_engine_id": llm.json()["id"], "responses": {"model": "test-model"},
+            "tts_engine_id": tts.json()["id"], "tts": {"default_voice": "voice-a", "allowed_voices": ["voice-a"]},
+        },
+    })
+    assert (await client.post(f"/api/v1/voice-agents/{agent.json()['id']}/publish", json={"expected_revision": 1})).is_success
+    asr["config"]["soft_prompt"] = None
+    second = await save(first["expected_revision"])
+    assert (await client.post(path + "/publish", json=second)).is_success
+    refs = (await client.get(usage)).json()["references"]
+    assert len(refs) == 1 and "Pinned" in refs[0] and "工作流 v1" in refs[0]

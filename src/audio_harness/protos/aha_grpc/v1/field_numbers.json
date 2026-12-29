@@ -43,6 +43,10 @@
     "null": 2,
     "value_1": 1
   },
+  "ClientAhaAudioOpus": {
+    "rate": 2,
+    "type": 1
+  },
   "ClientAhaAudioPCM": {
     "additional_properties": 3,
     "rate": 1,
@@ -198,7 +202,8 @@
     "null": 4,
     "value_1": 1,
     "value_2": 2,
-    "value_3": 3
+    "value_3": 3,
+    "value_4": 5
   },
   "ClientAhaRealtimeTranscriptionSessionAudioInputNoiseReductionValue": {
     "null": 2,
@@ -248,6 +253,38 @@
     "value_1": 1,
     "value_2": 2
   },
+  "ClientAhaVadPostProcessing": {
+    "max_speech_frame": 5,
+    "min_silence_frame": 6,
+    "min_speech_frame": 4,
+    "pad_start_frame": 3,
+    "smooth_window_size": 1,
+    "speech_threshold": 2
+  },
+  "ClientAhaVadPostProcessingMaxSpeechFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAhaVadPostProcessingMinSilenceFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAhaVadPostProcessingMinSpeechFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAhaVadPostProcessingPadStartFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAhaVadPostProcessingSmoothWindowSizeValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAhaVadPostProcessingSpeechThresholdValue": {
+    "null": 2,
+    "value_1": 1
+  },
   "ClientAllowedToolsMcpToolFilter": {
     "additional_properties": 3,
     "read_only": 1,
@@ -296,15 +333,24 @@
   "ClientAudioTranscription": {
     "additional_properties": 7,
     "delay": 1,
+    "extra": 9,
     "keywords": 2,
     "language": 3,
     "languages": 4,
     "model": 5,
-    "prompt": 6
+    "prompt": 6,
+    "soft_prompt": 8
   },
   "ClientAudioTranscriptionDelayValue": {
     "null": 2,
     "value_1": 1
+  },
+  "ClientAudioTranscriptionExtraValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAudioTranscriptionExtraValueValue1Map": {
+    "values": 1
   },
   "ClientAudioTranscriptionKeywordsValue": {
     "null": 2,
@@ -330,6 +376,10 @@
     "value_2": 2
   },
   "ClientAudioTranscriptionPromptValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientAudioTranscriptionSoftPromptValue": {
     "null": 2,
     "value_1": 1
   },
@@ -1214,6 +1264,7 @@
     "create_response": 2,
     "idle_timeout_ms": 3,
     "interrupt_response": 4,
+    "post_processing": 9,
     "prefix_padding_ms": 5,
     "silence_duration_ms": 6,
     "threshold": 7,
@@ -1228,6 +1279,10 @@
     "value_1": 1
   },
   "ClientServerVadInterruptResponseValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ClientServerVadPostProcessingValue": {
     "null": 2,
     "value_1": 1
   },
@@ -1521,6 +1576,10 @@
     "null": 2,
     "value_1": 1
   },
+  "ServerAhaAudioOpus": {
+    "rate": 2,
+    "type": 1
+  },
   "ServerAhaAudioPCM": {
     "additional_properties": 3,
     "rate": 1,
@@ -1809,7 +1868,8 @@
     "null": 4,
     "value_1": 1,
     "value_2": 2,
-    "value_3": 3
+    "value_3": 3,
+    "value_4": 5
   },
   "ServerAhaRealtimeTranscriptionSessionAudioInputNoiseReductionValue": {
     "null": 2,
@@ -1990,6 +2050,38 @@
     "null": 2,
     "value_1": 1
   },
+  "ServerAhaVadPostProcessing": {
+    "max_speech_frame": 5,
+    "min_silence_frame": 6,
+    "min_speech_frame": 4,
+    "pad_start_frame": 3,
+    "smooth_window_size": 1,
+    "speech_threshold": 2
+  },
+  "ServerAhaVadPostProcessingMaxSpeechFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAhaVadPostProcessingMinSilenceFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAhaVadPostProcessingMinSpeechFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAhaVadPostProcessingPadStartFrameValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAhaVadPostProcessingSmoothWindowSizeValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAhaVadPostProcessingSpeechThresholdValue": {
+    "null": 2,
+    "value_1": 1
+  },
   "ServerAhaVadProgressEvent": {
     "event_id": 1,
     "final": 4,
@@ -2124,15 +2216,24 @@
   "ServerAudioTranscription": {
     "additional_properties": 7,
     "delay": 1,
+    "extra": 9,
     "keywords": 2,
     "language": 3,
     "languages": 4,
     "model": 5,
-    "prompt": 6
+    "prompt": 6,
+    "soft_prompt": 8
   },
   "ServerAudioTranscriptionDelayValue": {
     "null": 2,
     "value_1": 1
+  },
+  "ServerAudioTranscriptionExtraValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAudioTranscriptionExtraValueValue1Map": {
+    "values": 1
   },
   "ServerAudioTranscriptionKeywordsValue": {
     "null": 2,
@@ -2158,6 +2259,10 @@
     "value_2": 2
   },
   "ServerAudioTranscriptionPromptValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerAudioTranscriptionSoftPromptValue": {
     "null": 2,
     "value_1": 1
   },
@@ -3462,6 +3567,7 @@
     "create_response": 2,
     "idle_timeout_ms": 3,
     "interrupt_response": 4,
+    "post_processing": 9,
     "prefix_padding_ms": 5,
     "silence_duration_ms": 6,
     "threshold": 7,
@@ -3476,6 +3582,10 @@
     "value_1": 1
   },
   "ServerServerVadInterruptResponseValue": {
+    "null": 2,
+    "value_1": 1
+  },
+  "ServerServerVadPostProcessingValue": {
     "null": 2,
     "value_1": 1
   },

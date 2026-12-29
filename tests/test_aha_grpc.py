@@ -90,6 +90,8 @@ def test_schema_check_detects_missing_or_changed_domain_files(
         {},
         {"turn_detection": None},
         {"turn_detection": {"type": "server_vad", "create_response": False}},
+        {"transcription": {"soft_prompt": "h60-p064", "extra": {"flag": True}}},
+        {"transcription": {"soft_prompt": None}},
         {"format": {"type": "audio/pcm", "rate": 16000}},
     ],
 )

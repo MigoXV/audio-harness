@@ -153,6 +153,7 @@ export function VoiceAgentDetailPage({ api, refreshVersion }: Props) {
     </main>
   );
   const saveLabel = busy ? "正在处理…" : saveConflict ? "版本冲突" : dirty ? "有未保存修改" : "已保存";
+  const published = history.find(item => item.revision === summary.active_revision);
   const versionStatus = `${summary.active_revision ? `活动版本 v${summary.active_revision}` : "未发布"} · 草稿修订 r${draft.revision}`;
   const agentNavigation = (
     <TabNav
@@ -371,7 +372,8 @@ export function VoiceAgentDetailPage({ api, refreshVersion }: Props) {
                       <Button onClick={() => navigate(`/voice-agents/${encodeURIComponent(profileId)}/access`)}>前往接入配置</Button>
                     </section>
                   ) : (
-                    <RealtimeTestPanel api={api} model={summary.slug} workflowKind="voice_agent" canTest desktopLayout={flatTest} />
+                    <RealtimeTestPanel api={api} binding={published && { workflowId: published.audio_workflow_id, revision: published.audio_workflow_revision }}
+                      model={summary.slug} workflowKind="voice_agent" canTest desktopLayout={flatTest} />
                   )}
                 </div>
               )}

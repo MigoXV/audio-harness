@@ -7,6 +7,7 @@ from typing import Any, Mapping
 from pydantic import BaseModel
 
 from audio_harness.engines.models import EngineApi, EngineAssetData, EngineProtocol, EngineSnapshot
+from audio_harness.engines.soft_prompts import valid_prompt_id
 from audio_harness.workflows.models import (
     AutomaticGainControlConfig,
     AsrNode,
@@ -709,6 +710,27 @@ def compile_audio_graph(
             diagnostics.append(
                 AudioGraphDiagnostic("required_output_missing", f"缺少必需出口 {name}")
             )
+
+    formal = [nodes_by_id[key] for key in sorted(definition.formal_asr_ids)
+              if key in nodes_by_id and nodes_by_id[key].kind == "asr"]
+    if len({node.engine_id for node in formal if node.engine_id}) > 1:
+        diagnostics.append(AudioGraphDiagnostic(
+            "formal_asr_engine_mismatch",
+            "主转写与说话人转写必须绑定同一个 ASR 引擎 ID",
+            node_id=outputs_by_name["speaker_transcript"].source.node_id,
+        ))
+    for node in formal:
+        if node.config.soft_prompt is not None and not valid_prompt_id(node.config.soft_prompt):
+            diagnostics.append(AudioGraphDiagnostic(
+                "invalid_soft_prompt", "默认软提示词 ID 不合法", node_id=node.id,
+            ))
+    interim = outputs_by_name.get("interim_transcript")
+    if interim and interim.source.node_id in definition.formal_asr_ids:
+        diagnostics.append(AudioGraphDiagnostic(
+            "interim_asr_shared",
+            "在线转写必须使用独立 ASR 节点，可与正式转写共用引擎",
+            node_id=interim.source.node_id,
+        ))
 
     primary = outputs_by_name.get("primary_transcript")
     if primary is not None:

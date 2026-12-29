@@ -39,7 +39,7 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
   const interfaceLabel = `${form.protocol === "grpc" ? "gRPC" : form.protocol.toUpperCase()} · ${form.api === "responses" ? "Responses" : form.api}`;
   const set = <K extends keyof EngineForm>(key: K, value: EngineForm[K]) => {
     setForm(current => ({ ...current, [key]: value }));
-    setErrors(current => Object.fromEntries(Object.entries(current).filter(([field]) => field !== key && !(key === "details" && field.startsWith("vad.")) && !((key === "api_key" || key === "credential_env") && (field === "api_key" || field === "credential_env")))));
+    setErrors(current => Object.fromEntries(Object.entries(current).filter(([field]) => field !== key && !(key === "details" && (field.startsWith("vad.") || field.startsWith("details."))) && !((key === "api_key" || key === "credential_env") && (field === "api_key" || field === "credential_env")))));
     setFailure(null);
   };
   const focusErrors = () => requestAnimationFrame(() => contentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -177,6 +177,18 @@ export function EngineEditor({ engine, initialKind, blocked, onSave, onSaved, on
                       onChange={(event) => set("target", event.target.value)}
                       placeholder={websocket ? "ws://127.0.0.1:50052" : form.kind === "llm" ? "https://api.example.com/v1" : "127.0.0.1:50051"}
                     />
+                    {form.api === "ux_speech" && (
+                      <TextField
+                        label="软提示词管理地址（可选）"
+                        fieldClassName="ec-full"
+                        error={errors["details.soft_prompt_base_url"]}
+                        description="填写同一实例的 HTTP(S) 服务地址。留空时仍可使用 gRPC 转写。"
+                        placeholder="https://127.0.0.1:50052"
+                        value={String(form.details?.soft_prompt_base_url ?? "")}
+                        maxLength={500}
+                        onChange={event => set("details", { ...form.details, soft_prompt_base_url: event.target.value })}
+                      />
+                    )}
                     {form.kind === "llm" && (
                       <>
                         <TextField

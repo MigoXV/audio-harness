@@ -117,6 +117,19 @@ class EngineValidationResult:
     latency_ms: float | None = None
 
 
+def _valid_url(value: object, schemes: set[str]) -> bool:
+    if not isinstance(value, str) or len(value) > 500 or any(c.isspace() for c in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return bool(
+            url.scheme in schemes and url.hostname and not url.fragment and url.port != 0
+            and url.username is None and url.password is None
+        )
+    except ValueError:
+        return False
+
+
 class EngineCatalog:
     _RUNTIME_FIELDS = {
         "api",
@@ -174,18 +187,15 @@ class EngineCatalog:
                 f"{expected_protocol.value} 协议"
             )
         if asset.api is EngineApi.AHA_REALTIME_ASR:
-            try:
-                url = urlsplit(asset.target)
-                valid = (
-                    url.scheme in {"ws", "wss"} and url.hostname
-                    and url.username is None and url.password is None
-                    and not url.fragment and url.port != 0
-                    and not any(char.isspace() for char in asset.target)
-                )
-            except ValueError:
-                valid = False
-            if not valid:
+            if not _valid_url(asset.target, {"ws", "wss"}):
                 raise EngineShapeError("target", "请填写不含凭证的 ws:// 或 wss:// 地址")
+        if "soft_prompt_base_url" in asset.details:
+            if asset.api is not EngineApi.UX_SPEECH or not _valid_url(
+                asset.details["soft_prompt_base_url"], {"http", "https"}
+            ):
+                raise EngineShapeError(
+                    "details.soft_prompt_base_url", "仅 UxSpeech 可关联不含凭证的 HTTP(S) 管理地址"
+                )
         if asset.api is EngineApi.RESPONSES:
             if not asset.api_key and not asset.credential_env:
                 raise EngineShapeError(

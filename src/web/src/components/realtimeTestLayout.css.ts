@@ -2,6 +2,9 @@ import { globalStyle } from "@vanilla-extract/css";
 import { vars } from "../styles/theme.css";
 
 const page = ".workflow-detail-page.flat-test-page";
+globalStyle(".prompt-summary", {
+  display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere",
+});
 globalStyle(".test-prompt-options", {
   display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: vars.space.x3, minWidth: 0,
 });

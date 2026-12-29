@@ -57,7 +57,7 @@ from audio_harness.workflows.runtime import (
     AudioRuntimeConfig,
     AudioWorkflowRuntime,
 )
-from audio_harness.workflows.compiler import compile_audio_graph
+from audio_harness.workflows.compiler import AudioGraphValidationError, compile_audio_graph
 from audio_harness.workflows.events import (
     DiarizationClusterAssignment,
     DiarizationClusterResult,
@@ -335,6 +335,7 @@ class _Vad(VadInferencer):
 
 class _Asr(AsrInferencer):
     def __init__(self) -> None:
+        self.prompts = []
         self.calls: list[bytes] = []
 
     async def ready(self) -> None: pass
@@ -351,6 +352,7 @@ class _Asr(AsrInferencer):
         options: AsrInferencer.Options,
     ) -> AsyncIterator[AsrInferencer.Result]:
         self.calls.append(audio)
+        self.prompts.append(options.soft_prompt)
         yield AsrInferencer.Result(
             "ok",
             True,
@@ -2001,3 +2003,40 @@ async def test_finish_workflow_emits_final_cluster_failure_when_finish_fails() -
         "code": "workflow_failed",
         "message": "flush failed",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override, expected", [
+    ({}, ("main", "speaker")),
+    ({"soft_prompt": "unified"}, ("unified", "unified")),
+    ({"soft_prompt": None}, (None, None)),
+])
+async def test_two_formal_asr_nodes_require_one_engine_and_resolve_prompts(override, expected):
+    assets = {
+        "vad-engine": _asset("vad-engine", EngineKind.VAD, EngineApi.UX_VAD),
+        "asr-engine": _asset("asr-engine", EngineKind.ASR, EngineApi.UX_SPEECH),
+        "alias": _asset("alias", EngineKind.ASR, EngineApi.UX_SPEECH),
+        "diarization-engine": _asset("diarization-engine", EngineKind.DIARIZATION, EngineApi.UX_SPEAKER_DIARIZATION),
+    }
+    document = _speaker_workflow()
+    main = AsrNode(id="formal", engine_id="alias")
+    document.nodes.append(main)
+    document.edges.append(next(edge for edge in _workflow().edges if edge.id == "vad-asr"))
+    document.edges[-1].target.node_id = main.id
+    next(o for o in document.outputs if o.name == "primary_transcript").source.node_id = main.id
+    with pytest.raises(AudioGraphValidationError, match="同一个 ASR 引擎"):
+        compile_audio_graph(document, assets=assets)
+    main.engine_id = "asr-engine"
+    main.config.soft_prompt = "main"
+    next(n for n in document.nodes if n.id == "asr").config.soft_prompt = "speaker"
+    primary, speaker = _Asr(), _Asr()
+    runtime = AudioWorkflowRuntime(
+        plan=compile_audio_graph(document, assets=assets),
+        inferencers={"vad": _Vad(), "formal": primary, "asr": speaker, "diarization": DummyDiarizationInferencer()},
+        runtime_config=AudioRuntimeConfig(2, 16),
+        asr_semaphore=asyncio.Semaphore(1),
+    )
+    request = AudioInferenceRequest(recognition=AsrInferencer.Options(1, "zh-CN", **override), include_diarization=True)
+    assert {o.name async for o in runtime.stream(_audio(), request)} >= {"speaker_transcript", "primary_transcript"}
+    assert primary.prompts == [expected[0]]
+    assert speaker.prompts == [expected[1]]

@@ -54,7 +54,7 @@ function fakeApi() {
     id, slug: id, name: id.toUpperCase(), kind, api, protocol: "grpc", target: "test:1", connect_timeout_seconds: 1,
     request_timeout_seconds: null, credential_env: null, api_key: null, enabled: true, status: "healthy", image: null,
     description: null, status_basis: "人工连通性校验通过", status_observed_at: "2026-08-09T00:00:00Z", last_success_at: null,
-    probe_latency_ms: 2, consecutive_failures: 0, next_probe_at: null, source: null, details: {}, revision: 1,
+    probe_latency_ms: 2, consecutive_failures: 0, next_probe_at: null, source: null, details: kind === "asr" ? { soft_prompt_base_url: "https://test" } : {}, revision: 1,
     created_at: "2026-08-09T00:00:00Z", updated_at: "2026-08-09T00:00:00Z",
   });
   const engineItems = [engine("vad-1", "vad", "ux_vad"), engine("asr-1", "asr", "ux_speech"), engine("llm-1", "llm", "responses"), engine("tts-1", "tts", "qwen_tts_duplex"), engine("embedding-1", "embedding", "engine_feature"), engine("denoise-1", "denoise", "ux_denoise")];
@@ -96,6 +96,7 @@ function fakeApi() {
     ]),
     listAudioWorkflowRevisions: vi.fn().mockResolvedValue([]),
     listEngines: vi.fn().mockResolvedValue({ items: engineItems, total: 6, limit: 200, offset: 0 }),
+    listSoftPrompts: vi.fn().mockResolvedValue([{ id: "names", description: "人名", config: { num_virtual_tokens: 64 } }]),
     listEngineModels: vi.fn().mockResolvedValue({ engine_id: "llm-1", engine_revision: 1, items: ["deepseek-chat", "deepseek-reasoner"] }),
     getRuntimeStatus: vi.fn().mockResolvedValue({ realtime: { active: 2, capacity: 64, rejected: 1 }, webrtc: { active: 1, capacity: 64, rejected: 0 }, asr: { active: 2, capacity: 8, rejected: 0 }, responses: { active: 1, capacity: 8, rejected: 0 }, tts: { active: 1, capacity: 1, rejected: 2 }, started_at: "2026-08-09T00:00:00Z" }),
     getCapacitySettings: vi.fn().mockResolvedValue({ realtime: { max_sessions: 64 }, webrtc: { max_sessions: 64 }, max_asr_concurrency: 8, max_responses_concurrency: 8, max_tts_concurrency: 1, revision: 1, updated_at: "2026-08-09T00:00:00Z" }),
@@ -147,7 +148,10 @@ describe("typed audio workflow control plane", () => {
     renderApp(api, "/audio-workflows/wf-1?tab=build");
     fireEvent.click(await screen.findByLabelText("节点 asr", {}, { timeout: 10000 }));
     openAdvancedSettings();
-    fireEvent.change(screen.getByLabelText("软提示词名称"), { target: { value: "names" } });
+    const prompt = screen.getByRole("combobox", { name: "默认软提示词" });
+    await waitFor(() => expect(prompt).toBeEnabled());
+    choose(prompt, /names/);
+    expect(screen.getByText("人名")).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "移除转写标点" }));
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
     await waitFor(() => expect(saveAudioWorkflowDraft).toHaveBeenCalledWith("wf-1", expect.objectContaining({

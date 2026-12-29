@@ -122,7 +122,7 @@ VAD 带有一组偏敏感的初始参数，但所有参数和引擎绑定都可�
 后处理只重映射输出快照，不修改流式 HDBSCAN 的内部标签；设为 `null` 可关闭。默认
 `fail_open` 下后处理失败会保留当前原始聚类快照，`fail_pipeline` 则沿用节点失败策略。
 
-ASR 引擎可选 UxSpeech gRPC 或 AHA Realtime WebSocket。后者的地址示例为 `ws://127.0.0.1:50052`，端口对应 Qwen ASR 的 HTTP 服务。两种实现均可在节点高级设置中填写引擎已加载的软提示词名称，例如 `names`。留空时默认禁用。测试页启用 AHA 扩展后，可选择跟随节点、指定名称或清除。调用方见[会话软提示词](docs/realtime-api/aha-v1.md#会话软提示词)。
+ASR 引擎可选 UxSpeech gRPC 或 AHA Realtime WebSocket。后者的地址示例为 `ws://127.0.0.1:50052`，端口对应 Qwen ASR 的 HTTP 服务。可在[引擎详情](docs/control-plane/engines.md#asr-软提示词)中上传、替换和卸载软提示词。主转写和说话人转写须绑定同一引擎 ID，可各选一个默认值。在线转写不使用软提示词。测试页启用 AHA 扩展后，可选择跟随节点、指定名称或清除。调用方见[会话软提示词](docs/realtime-api/aha-v1.md#会话软提示词)。
 
 ASR 节点可以独立开启“移除转写标点”，在节点输出进入工作流出口前删除中英文及
 其他语言的 Unicode 标点，同时保留原有空白、符号和 emoji。该选项默认关闭；两个
@@ -310,7 +310,7 @@ Qdrant 是 Collection、Named Vector、Point 和 payload 的唯一事实来源�
 完整字段、curl 示例和 `x_aha.vector.*` 事件分别见[向量检索接口](docs/control-plane/vectors.md)
 与 [AHA v1 协议](docs/realtime-api/aha-v1.md)。
 
-推理引擎页面支持在列表行中直接编辑连接配置或复检，点击名称查看健康诊断与工作流/智能体引用。Responses 模型目录与 Qwen TTS 音色目录在详情中按需读取；停用、删除前会检查引用。保存与复检分别反馈结果，复检失败会保留已保存的配置。
+推理引擎以卡片展示名称、能力图标、协议、地址、检查状态和探测延迟。卡片按视口可容纳的完整行数分页。点击卡片查看诊断和引用，右键或点击「⋯」可编辑、复检、查看引用、启停或删除。Responses 模型目录、Qwen TTS 音色目录和 ASR 软提示词目录在详情中按需读取。保存与复检分别反馈结果，复检失败会保留已保存的配置。
 
 控制台按语音工作流、语音智能体、Agent Backends、推理引擎和接入运行等任务域组织。首次启动后的推荐顺序：
 

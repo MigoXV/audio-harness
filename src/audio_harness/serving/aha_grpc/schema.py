@@ -59,6 +59,9 @@ class Compiler:
     def compile_type(self, schema: dict[str, Any], hint: str) -> dict[str, Any]:
         if "$ref" in schema:
             ref = schema["$ref"].rsplit("/", 1)[-1]
+            # Pydantic 的 JsonValue 定义是空 schema，使用现有的无损 JSON 编码。
+            if not self.defs[ref]:
+                return {"kind": "json", "proto": "JsonValue"}
             self.compile_model(ref)
             return {"kind": "message", "proto": name(ref)}
         variants = schema.get("anyOf") or schema.get("oneOf")
@@ -166,6 +169,18 @@ class Compiler:
             defs = {
                 prefix + key: replace(value) for key, value in root["$defs"].items()
             }
+            # SDK 0.2 将原有的转写、VAD 类型扩展为子类。沿用 v1 消息名和
+            # 字段号，避免新增字段占用旧版 additional_properties 的编号。
+            for legacy in ("AudioTranscription", "ServerVad"):
+                defs[prefix + legacy] = defs[prefix + "Aha" + legacy]
+            for suffix in ("AudioConfigInput", "TranscriptionSessionAudioInput"):
+                fields = defs[prefix + "AhaRealtime" + suffix]["properties"]
+                fields["transcription"]["anyOf"][0]["$ref"] = f"#/$defs/{prefix}AudioTranscription"
+                # 0.2 将原来的可空联合包装为 oneOf。保持 v1 的平铺 oneof。
+                turn = fields["turn_detection"]["anyOf"]
+                variants = turn[0]["oneOf"]
+                variants[0]["$ref"] = f"#/$defs/{prefix}ServerVad"
+                fields["turn_detection"]["anyOf"] = [*variants, *turn[1:]]
             self.defs.update(defs)
             events = {}
             for case in replace(root["anyOf"]):

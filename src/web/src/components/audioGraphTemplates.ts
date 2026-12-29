@@ -87,8 +87,8 @@ function interimAsr(document: AudioWorkflowDocument, primary: ReturnType<typeof 
       node.kind === "asr" && node.id === "interim-asr",
     );
   return existing
-    ? { ...existing, id: "interim-asr", config: { remove_punctuation: true, ...existing.config } }
-    : { ...primary, id: "interim-asr", config: { ...primary.config, remove_punctuation: true } };
+    ? { ...existing, id: "interim-asr", config: { remove_punctuation: true, ...existing.config, soft_prompt: null } }
+    : { ...primary, id: "interim-asr", config: { ...primary.config, remove_punctuation: true, soft_prompt: null } };
 }
 
 function speakerAsr(document: AudioWorkflowDocument, primary: ReturnType<typeof asr>) {

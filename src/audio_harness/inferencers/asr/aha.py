@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 from collections.abc import AsyncIterator
 from contextlib import aclosing, asynccontextmanager
 
@@ -31,6 +32,7 @@ class AhaRealtimeAsrInferencer(AsrInferencer):
         self._timeout = endpoint.request_timeout_seconds
         self._client = AsyncAudioHarness(
             base_url=endpoint.target,
+            ssl_context=ssl.create_default_context() if endpoint.target.lower().startswith("wss://") else None,
             proxy=None,
             limits=Limits(
                 connect_timeout=endpoint.connect_timeout_seconds,

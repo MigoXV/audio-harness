@@ -1,6 +1,8 @@
 import { Button, Checkbox, EventLog, TextField, ViewSwitcher } from "@eacsu/mina-ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { validPromptId } from "../features/engines/softPrompts";
+import { SessionPromptField, type TestBinding } from "./SoftPromptField";
 import { ChoiceField } from "./ChoiceField";
 import { errorMessage } from "../api/client";
 import type { AudioHarnessApi, RealtimeSessionKind } from "../api/types";
@@ -8,6 +10,7 @@ import { PcmPlayer, startMicrophone, type MicrophoneCapture } from "../realtimeA
 import "./realtimeTestLayout.css";
 
 interface Props {
+  binding?: TestBinding;
   api: AudioHarnessApi;
   model: string;
   workflowKind: RealtimeSessionKind;
@@ -470,13 +473,13 @@ export function backendCancelEvent() {
   return { type: "x_aha.agent_backend.cancel" };
 }
 
-export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason, desktopLayout = false, nodeCount, headerAction }: Props) {
+export function RealtimeTestPanel({ api, binding, model, workflowKind, canTest, blockedReason, desktopLayout = false, nodeCount, headerAction }: Props) {
   const [protocol, setProtocol] = useState<"wss" | "webrtc">("wss");
   const [ahaEnabled, setAhaEnabled] = useState(workflowKind === "transcription");
   const [promptMode, setPromptMode] = useState("inherit");
   const [promptName, setPromptName] = useState("");
   const promptOverride = !ahaEnabled || promptMode === "inherit" ? undefined : promptMode === "clear" ? null : promptName;
-  const promptInvalid = typeof promptOverride === "string" && !/^[^\s<>]+$/.test(promptOverride);
+  const promptInvalid = typeof promptOverride === "string" && !validPromptId(promptOverride);
   const sessionUpdate = realtimeSessionUpdate(workflowKind, model, promptOverride);
   const [connection, setConnection] = useState<"idle" | "connecting" | "connected" | "error">("idle");
   const [notice, setNotice] = useState("等待开始测试");
@@ -940,11 +943,8 @@ export function RealtimeTestPanel({ model, workflowKind, canTest, blockedReason,
                 onValueChange={setPromptMode}
               />
               {promptMode === "custom" && (
-                <TextField
-                  label="软提示词名称" placeholder="例如 names" disabled={connectionLocked}
-                  value={promptName} onChange={event => setPromptName(event.target.value)}
-                  error={promptName && promptInvalid ? "名称不能包含空白字符或尖括号。" : undefined}
-                />
+                <SessionPromptField api={api} binding={binding} disabled={connectionLocked}
+                  value={promptName} onChange={setPromptName} />
               )}
             </div>
           )}

@@ -20,7 +20,9 @@
 
 ## Qwen ASR 与软提示词
 
-两种接口均使用 Qwen ASR 已通过 `--soft-prompt-file` 或 `QWEN_ASR_SOFT_PROMPT_FILE` 加载的名称。请确认实例支持该能力并已加载对应张量。Audio Harness 只传名称，名称不存在时返回引擎错误。
+两种接口均使用 Qwen ASR 当前实例上的提示词 ID。可通过启动参数 `--soft-prompt-file` 预加载，也可在[引擎详情](../control-plane/engines.md#asr-软提示词)上传单张量 safetensors 文件。动态变更的持久化由上游 `--soft-prompt-state-file` 控制。UxSpeech 的管理地址要指向同一实例的 HTTP(S) 服务，AHA 从 WebSocket 目标推导。HTTPS 和 WSS 需在 Audio Harness 主机上信任服务证书。
+
+主转写和说话人转写必须绑定同一个引擎 ID，即使两个登记项指向同一进程，也不能混用。在线转写单独绑定，不发送软提示词。运行时只发送名称，卸载后仍引用该名称会导致识别失败。
 
 - UxSpeech 将 `<soft-prompt names>` 放在 `RecognitionConfig.hotwords` 首项，后续项保留普通文本热词。
 - AHA WebSocket 使用 `qwen3-asr` 和独立的 `audio.input.transcription.soft_prompt` 字段。文本热词通过 `prompt` 传递。每次识别独立建连，探测时只执行会话握手。

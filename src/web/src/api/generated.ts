@@ -160,6 +160,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engines/{engine_id}/soft-prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Soft Prompts */
+        get: operations["list_soft_prompts_api_v1_engines__engine_id__soft_prompts_get"];
+        put?: never;
+        /** Create Soft Prompt */
+        post: operations["create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engines/{engine_id}/soft-prompts/{prompt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace Soft Prompt */
+        put: operations["replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put"];
+        post?: never;
+        /** Delete Soft Prompt */
+        delete: operations["delete_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engines/{engine_id}/soft-prompts/{prompt_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Soft Prompt Usage */
+        get: operations["soft_prompt_usage_api_v1_engines__engine_id__soft_prompts__prompt_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/models": {
         parameters: {
             query?: never;
@@ -1403,6 +1456,17 @@ export interface components {
             engine_id?: null;
             config?: components["schemas"]["AutomaticGainControlConfig"];
         };
+        /** Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post */
+        Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post: {
+            /** Id */
+            id: string;
+            /** File */
+            file: string;
+            /** Description */
+            description?: string | null;
+            /** Details */
+            details?: string | null;
+        };
         /** Body_create_voice_api_v1_voices_post */
         Body_create_voice_api_v1_voices_post: {
             /** Name */
@@ -1442,6 +1506,15 @@ export interface components {
             captured_at?: number | null;
             /** Quality Score */
             quality_score?: number | null;
+        };
+        /** Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put */
+        Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put: {
+            /** File */
+            file: string;
+            /** Description */
+            description?: string | null;
+            /** Details */
+            details?: string | null;
         };
         /** Body_search_audio_api_v1_vector_spaces__collection_name__search_audio_post */
         Body_search_audio_api_v1_vector_spaces__collection_name__search_audio_post: {
@@ -2331,6 +2404,30 @@ export interface components {
             config?: components["schemas"]["SemanticVadConfig"];
             /** @default fail_open */
             failure_policy: components["schemas"]["FailurePolicy"];
+        };
+        /** SoftPromptConfig */
+        SoftPromptConfig: {
+            /** Num Virtual Tokens */
+            num_virtual_tokens: number;
+        };
+        /** SoftPromptRead */
+        SoftPromptRead: {
+            /** Id */
+            id: string;
+            /** Model */
+            model: string;
+            /** Type */
+            type: string;
+            /** Description */
+            description?: string | null;
+            /** Details */
+            details?: string | null;
+            config: components["schemas"]["SoftPromptConfig"];
+        };
+        /** SoftPromptUsage */
+        SoftPromptUsage: {
+            /** References */
+            references: string[];
         };
         /** SpeakerClusteringNode */
         SpeakerClusteringNode: {
@@ -3338,6 +3435,170 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EngineUsageRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_soft_prompts_api_v1_engines__engine_id__soft_prompts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftPromptRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftPromptRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine_id: string;
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftPromptRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine_id: string;
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    soft_prompt_usage_api_v1_engines__engine_id__soft_prompts__prompt_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engine_id: string;
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoftPromptUsage"];
                 };
             };
             /** @description Validation Error */

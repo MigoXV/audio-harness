@@ -20,7 +20,7 @@
 | --- | --- |
 | [10 · 语音工作流](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11767) | `/audio-workflows` 列表，`/audio-workflows/:id` 概览，查询参数 `tab` 可选 `build`、`access`、`test`、`history` |
 | [20 · 语音智能体](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11768) | `/voice-agents` 列表，`/voice-agents/new` 创建及 `/voice-agents/:id/:stage` 各阶段 |
-| [30 · 推理引擎](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=19-62) | `/engines` 列表，`/engines/:engineId` 详情及管理面板 |
+| [30 · 推理引擎](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=19-62) | `/engines` 卡片目录，`/engines/:engineId` 详情及管理面板 |
 | [40 · 智能体后端](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11769) | `/agent-backends` 后端与连接配置 |
 | [50 · 向量检索](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=177-573) | `/vectors` 空间、登记、检索和音频样本 |
 | [60 · 接入与运行](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11770) | `/runtime` 运行状态和接入信息 |
@@ -29,6 +29,27 @@
 | [82 · 品牌标志](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=520-5514) | 项目标志与主题图标 |
 | [90 · 移动端](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=177-574) | 窄屏布局和移动端组件，部分预览位于各业务页 |
 | [99 · 分页与维护规则](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=0-1) | 按模块管理设计源和演示的约定 |
+
+## 2026-12-29 · 推理引擎卡片目录
+
+[同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2438423628857967252) · [引擎卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=691-25424) · [卡片操作](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=695-25070)
+
+| 主题 | 桌面 | 窄屏 |
+| --- | --- | --- |
+| 白垣 | [桌面卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-1370) | [窄屏卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=543-9620) |
+| 苍渊 | [桌面卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-8558) | [窄屏卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-12810) |
+
+- 引擎目录沿用 Mina UI `ResourceCard` 的 332 × 196 比例。页签与卡片共用七类能力图标，正文显示能力、协议和地址，底部显示探测状态与延迟。停用或检测中隐藏旧延迟。
+- 搜索、分类、状态和排序作用于整个目录。按 `CardGrid` 的实际列数及可容纳的完整排数分页。从详情返回保留筛选、页码和焦点。
+- 点击卡片进入详情。右键或「⋯」可编辑、复检、查看引用、启停和删除。Figma 展示菜单和引用跳转，写入行为在 Web 控制台验证。
+
+## 2026-12-29 · ASR 软提示词
+
+[同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2438407055111674843) · [引擎详情与操作](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=683-24952) · [ASR 高级设置](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=332-10009)
+
+- 仅在 ASR 引擎详情提供软提示词目录。桌面和窄屏共用 Mina 的 `ResourceCard`、`SearchInput`、`Dropdown` 与 `ContextMenu`。卡片展示 ID、描述、加载状态和虚拟令牌数。详情可查看完整说明和已知引用。
+- 上传和替换使用同一表单。替换时锁定 ID。删除弹窗展示调用影响及草稿、活动版本和智能体固定版本的引用，用户确认后才卸载。
+- 主转写和说话人转写的默认值使用 `Select` 独立选择。测试使用已发布的工作流修订，智能体使用其固定版本。在线转写不展示这个选项。UxSpeech 可在编辑配置时关联管理地址。
 
 ## 2026-12-27 · 语音工作流与智能体卡片
 
@@ -44,7 +65,7 @@
 - 列表不再请求 `include_summary=true`。工作流拓扑与智能体绑定信息在详情页查看。
 - 点击卡片进入工作流概览或智能体构建页。右键和 Shift+F10 打开 `ContextMenu`，右上角的更多操作使用 `Dropdown`，两者共用删除逻辑。Figma 的卡片链接到同主题示例详情，更多操作展示菜单，点击删除仅收起原型浮层。
 
-## 2026-12-27 · 推理引擎列表
+## 历史记录 · 2026-12-27 推理引擎列表
 
 [同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2437725679496428329) · [桌面列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-1370) · [窄屏列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-12810)
 

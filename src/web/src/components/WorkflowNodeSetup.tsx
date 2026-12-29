@@ -1,13 +1,14 @@
 import { Button, Card, Dialog, IconButton } from "@eacsu/mina-ui";
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
-import type { AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
+import type { AudioHarnessApi, AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
 import { validateWorkflowNodeDraft, WorkflowNodeEngine, WorkflowNodeParameters } from "./WorkflowNodeConfiguration";
 import { WorkflowNodeIcon } from "./WorkflowNodeIcon";
 import { WorkflowUiIcon } from "./WorkflowUiIcon";
 import { workflowNodePresentation } from "./workflowNodePresentation";
 
 interface Props {
+  api: AudioHarnessApi;
   draft: AudioNode;
   spec: AudioNodeType;
   engines: readonly EngineAsset[];
@@ -19,7 +20,7 @@ interface Props {
   onAdd: (node: AudioNode) => boolean;
 }
 
-export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, vectorError, desktop, onBack, onClose, onAdd }: Props) {
+export function WorkflowNodeSetup({ api, draft, spec, engines, vectorSpaces, vectorError, desktop, onBack, onClose, onAdd }: Props) {
   const [node, setNode] = useState(draft);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -68,7 +69,7 @@ export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, vectorEr
         {spec.required_api != null && (
           <WorkflowNodeEngine node={node} spec={spec} engines={engines} onChange={setNode} initializing />
         )}
-        <WorkflowNodeParameters node={node} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={setNode} initializing />
+        <WorkflowNodeParameters api={api} engines={engines} node={node} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={setNode} initializing />
       </div>
       {error && (
         <p className="workflow-node-setup-error" role="alert">

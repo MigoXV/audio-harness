@@ -321,6 +321,242 @@ class ClientAhaAgentBackendQuestionResponseEventEventIdValue(_message.Message):
 Global___ClientAhaAgentBackendQuestionResponseEventEventIdValue: _TypeAlias = ClientAhaAgentBackendQuestionResponseEventEventIdValue  # noqa: Y015
 
 @_typing.final
+class ClientAhaAudioOpus(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TYPE_FIELD_NUMBER: _builtins.int
+    RATE_FIELD_NUMBER: _builtins.int
+    type: _builtins.str
+    rate: _builtins.int
+    def __init__(
+        self,
+        *,
+        type: _builtins.str | None = ...,
+        rate: _builtins.int | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_rate", b"_rate", "_type", b"_type", "rate", b"rate", "type", b"type"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_rate", b"_rate", "_type", b"_type", "rate", b"rate", "type", b"type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__rate: _TypeAlias = _typing.Literal["rate"]  # noqa: Y015
+    _WhichOneofArgType__rate: _TypeAlias = _typing.Literal["_rate", b"_rate"]  # noqa: Y015
+    _WhichOneofReturnType__type: _TypeAlias = _typing.Literal["type"]  # noqa: Y015
+    _WhichOneofArgType__type: _TypeAlias = _typing.Literal["_type", b"_type"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__rate) -> _WhichOneofReturnType__rate | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__type) -> _WhichOneofReturnType__type | None: ...
+
+Global___ClientAhaAudioOpus: _TypeAlias = ClientAhaAudioOpus  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessing(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SMOOTH_WINDOW_SIZE_FIELD_NUMBER: _builtins.int
+    SPEECH_THRESHOLD_FIELD_NUMBER: _builtins.int
+    PAD_START_FRAME_FIELD_NUMBER: _builtins.int
+    MIN_SPEECH_FRAME_FIELD_NUMBER: _builtins.int
+    MAX_SPEECH_FRAME_FIELD_NUMBER: _builtins.int
+    MIN_SILENCE_FRAME_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def smooth_window_size(self) -> Global___ClientAhaVadPostProcessingSmoothWindowSizeValue: ...
+    @_builtins.property
+    def speech_threshold(self) -> Global___ClientAhaVadPostProcessingSpeechThresholdValue: ...
+    @_builtins.property
+    def pad_start_frame(self) -> Global___ClientAhaVadPostProcessingPadStartFrameValue: ...
+    @_builtins.property
+    def min_speech_frame(self) -> Global___ClientAhaVadPostProcessingMinSpeechFrameValue: ...
+    @_builtins.property
+    def max_speech_frame(self) -> Global___ClientAhaVadPostProcessingMaxSpeechFrameValue: ...
+    @_builtins.property
+    def min_silence_frame(self) -> Global___ClientAhaVadPostProcessingMinSilenceFrameValue: ...
+    def __init__(
+        self,
+        *,
+        smooth_window_size: Global___ClientAhaVadPostProcessingSmoothWindowSizeValue | None = ...,
+        speech_threshold: Global___ClientAhaVadPostProcessingSpeechThresholdValue | None = ...,
+        pad_start_frame: Global___ClientAhaVadPostProcessingPadStartFrameValue | None = ...,
+        min_speech_frame: Global___ClientAhaVadPostProcessingMinSpeechFrameValue | None = ...,
+        max_speech_frame: Global___ClientAhaVadPostProcessingMaxSpeechFrameValue | None = ...,
+        min_silence_frame: Global___ClientAhaVadPostProcessingMinSilenceFrameValue | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_max_speech_frame", b"_max_speech_frame", "_min_silence_frame", b"_min_silence_frame", "_min_speech_frame", b"_min_speech_frame", "_pad_start_frame", b"_pad_start_frame", "_smooth_window_size", b"_smooth_window_size", "_speech_threshold", b"_speech_threshold", "max_speech_frame", b"max_speech_frame", "min_silence_frame", b"min_silence_frame", "min_speech_frame", b"min_speech_frame", "pad_start_frame", b"pad_start_frame", "smooth_window_size", b"smooth_window_size", "speech_threshold", b"speech_threshold"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_max_speech_frame", b"_max_speech_frame", "_min_silence_frame", b"_min_silence_frame", "_min_speech_frame", b"_min_speech_frame", "_pad_start_frame", b"_pad_start_frame", "_smooth_window_size", b"_smooth_window_size", "_speech_threshold", b"_speech_threshold", "max_speech_frame", b"max_speech_frame", "min_silence_frame", b"min_silence_frame", "min_speech_frame", b"min_speech_frame", "pad_start_frame", b"pad_start_frame", "smooth_window_size", b"smooth_window_size", "speech_threshold", b"speech_threshold"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__max_speech_frame: _TypeAlias = _typing.Literal["max_speech_frame"]  # noqa: Y015
+    _WhichOneofArgType__max_speech_frame: _TypeAlias = _typing.Literal["_max_speech_frame", b"_max_speech_frame"]  # noqa: Y015
+    _WhichOneofReturnType__min_silence_frame: _TypeAlias = _typing.Literal["min_silence_frame"]  # noqa: Y015
+    _WhichOneofArgType__min_silence_frame: _TypeAlias = _typing.Literal["_min_silence_frame", b"_min_silence_frame"]  # noqa: Y015
+    _WhichOneofReturnType__min_speech_frame: _TypeAlias = _typing.Literal["min_speech_frame"]  # noqa: Y015
+    _WhichOneofArgType__min_speech_frame: _TypeAlias = _typing.Literal["_min_speech_frame", b"_min_speech_frame"]  # noqa: Y015
+    _WhichOneofReturnType__pad_start_frame: _TypeAlias = _typing.Literal["pad_start_frame"]  # noqa: Y015
+    _WhichOneofArgType__pad_start_frame: _TypeAlias = _typing.Literal["_pad_start_frame", b"_pad_start_frame"]  # noqa: Y015
+    _WhichOneofReturnType__smooth_window_size: _TypeAlias = _typing.Literal["smooth_window_size"]  # noqa: Y015
+    _WhichOneofArgType__smooth_window_size: _TypeAlias = _typing.Literal["_smooth_window_size", b"_smooth_window_size"]  # noqa: Y015
+    _WhichOneofReturnType__speech_threshold: _TypeAlias = _typing.Literal["speech_threshold"]  # noqa: Y015
+    _WhichOneofArgType__speech_threshold: _TypeAlias = _typing.Literal["_speech_threshold", b"_speech_threshold"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__max_speech_frame) -> _WhichOneofReturnType__max_speech_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__min_silence_frame) -> _WhichOneofReturnType__min_silence_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__min_speech_frame) -> _WhichOneofReturnType__min_speech_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__pad_start_frame) -> _WhichOneofReturnType__pad_start_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__smooth_window_size) -> _WhichOneofReturnType__smooth_window_size | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__speech_threshold) -> _WhichOneofReturnType__speech_threshold | None: ...
+
+Global___ClientAhaVadPostProcessing: _TypeAlias = ClientAhaVadPostProcessing  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessingMaxSpeechFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ClientAhaVadPostProcessingMaxSpeechFrameValue: _TypeAlias = ClientAhaVadPostProcessingMaxSpeechFrameValue  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessingMinSilenceFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ClientAhaVadPostProcessingMinSilenceFrameValue: _TypeAlias = ClientAhaVadPostProcessingMinSilenceFrameValue  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessingMinSpeechFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ClientAhaVadPostProcessingMinSpeechFrameValue: _TypeAlias = ClientAhaVadPostProcessingMinSpeechFrameValue  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessingPadStartFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ClientAhaVadPostProcessingPadStartFrameValue: _TypeAlias = ClientAhaVadPostProcessingPadStartFrameValue  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessingSmoothWindowSizeValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ClientAhaVadPostProcessingSmoothWindowSizeValue: _TypeAlias = ClientAhaVadPostProcessingSmoothWindowSizeValue  # noqa: Y015
+
+@_typing.final
+class ClientAhaVadPostProcessingSpeechThresholdValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.float
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.float = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ClientAhaVadPostProcessingSpeechThresholdValue: _TypeAlias = ClientAhaVadPostProcessingSpeechThresholdValue  # noqa: Y015
+
+@_typing.final
 class ServerAhaAgentBackendApprovalEvent(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
@@ -1283,6 +1519,35 @@ class ServerAhaAgentBackendTurnEventTurnValue(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
 
 Global___ServerAhaAgentBackendTurnEventTurnValue: _TypeAlias = ServerAhaAgentBackendTurnEventTurnValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaAudioOpus(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TYPE_FIELD_NUMBER: _builtins.int
+    RATE_FIELD_NUMBER: _builtins.int
+    type: _builtins.str
+    rate: _builtins.int
+    def __init__(
+        self,
+        *,
+        type: _builtins.str | None = ...,
+        rate: _builtins.int | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_rate", b"_rate", "_type", b"_type", "rate", b"rate", "type", b"type"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_rate", b"_rate", "_type", b"_type", "rate", b"rate", "type", b"type"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__rate: _TypeAlias = _typing.Literal["rate"]  # noqa: Y015
+    _WhichOneofArgType__rate: _TypeAlias = _typing.Literal["_rate", b"_rate"]  # noqa: Y015
+    _WhichOneofReturnType__type: _TypeAlias = _typing.Literal["type"]  # noqa: Y015
+    _WhichOneofArgType__type: _TypeAlias = _typing.Literal["_type", b"_type"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__rate) -> _WhichOneofReturnType__rate | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__type) -> _WhichOneofReturnType__type | None: ...
+
+Global___ServerAhaAudioOpus: _TypeAlias = ServerAhaAudioOpus  # noqa: Y015
 
 @_typing.final
 class ServerAhaDiarizationClusterAssignment(_message.Message):
@@ -3022,6 +3287,213 @@ class ServerAhaVadPhysicalSpeechStoppedEventItemIdValue(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
 
 Global___ServerAhaVadPhysicalSpeechStoppedEventItemIdValue: _TypeAlias = ServerAhaVadPhysicalSpeechStoppedEventItemIdValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessing(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    SMOOTH_WINDOW_SIZE_FIELD_NUMBER: _builtins.int
+    SPEECH_THRESHOLD_FIELD_NUMBER: _builtins.int
+    PAD_START_FRAME_FIELD_NUMBER: _builtins.int
+    MIN_SPEECH_FRAME_FIELD_NUMBER: _builtins.int
+    MAX_SPEECH_FRAME_FIELD_NUMBER: _builtins.int
+    MIN_SILENCE_FRAME_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def smooth_window_size(self) -> Global___ServerAhaVadPostProcessingSmoothWindowSizeValue: ...
+    @_builtins.property
+    def speech_threshold(self) -> Global___ServerAhaVadPostProcessingSpeechThresholdValue: ...
+    @_builtins.property
+    def pad_start_frame(self) -> Global___ServerAhaVadPostProcessingPadStartFrameValue: ...
+    @_builtins.property
+    def min_speech_frame(self) -> Global___ServerAhaVadPostProcessingMinSpeechFrameValue: ...
+    @_builtins.property
+    def max_speech_frame(self) -> Global___ServerAhaVadPostProcessingMaxSpeechFrameValue: ...
+    @_builtins.property
+    def min_silence_frame(self) -> Global___ServerAhaVadPostProcessingMinSilenceFrameValue: ...
+    def __init__(
+        self,
+        *,
+        smooth_window_size: Global___ServerAhaVadPostProcessingSmoothWindowSizeValue | None = ...,
+        speech_threshold: Global___ServerAhaVadPostProcessingSpeechThresholdValue | None = ...,
+        pad_start_frame: Global___ServerAhaVadPostProcessingPadStartFrameValue | None = ...,
+        min_speech_frame: Global___ServerAhaVadPostProcessingMinSpeechFrameValue | None = ...,
+        max_speech_frame: Global___ServerAhaVadPostProcessingMaxSpeechFrameValue | None = ...,
+        min_silence_frame: Global___ServerAhaVadPostProcessingMinSilenceFrameValue | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_max_speech_frame", b"_max_speech_frame", "_min_silence_frame", b"_min_silence_frame", "_min_speech_frame", b"_min_speech_frame", "_pad_start_frame", b"_pad_start_frame", "_smooth_window_size", b"_smooth_window_size", "_speech_threshold", b"_speech_threshold", "max_speech_frame", b"max_speech_frame", "min_silence_frame", b"min_silence_frame", "min_speech_frame", b"min_speech_frame", "pad_start_frame", b"pad_start_frame", "smooth_window_size", b"smooth_window_size", "speech_threshold", b"speech_threshold"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_max_speech_frame", b"_max_speech_frame", "_min_silence_frame", b"_min_silence_frame", "_min_speech_frame", b"_min_speech_frame", "_pad_start_frame", b"_pad_start_frame", "_smooth_window_size", b"_smooth_window_size", "_speech_threshold", b"_speech_threshold", "max_speech_frame", b"max_speech_frame", "min_silence_frame", b"min_silence_frame", "min_speech_frame", b"min_speech_frame", "pad_start_frame", b"pad_start_frame", "smooth_window_size", b"smooth_window_size", "speech_threshold", b"speech_threshold"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__max_speech_frame: _TypeAlias = _typing.Literal["max_speech_frame"]  # noqa: Y015
+    _WhichOneofArgType__max_speech_frame: _TypeAlias = _typing.Literal["_max_speech_frame", b"_max_speech_frame"]  # noqa: Y015
+    _WhichOneofReturnType__min_silence_frame: _TypeAlias = _typing.Literal["min_silence_frame"]  # noqa: Y015
+    _WhichOneofArgType__min_silence_frame: _TypeAlias = _typing.Literal["_min_silence_frame", b"_min_silence_frame"]  # noqa: Y015
+    _WhichOneofReturnType__min_speech_frame: _TypeAlias = _typing.Literal["min_speech_frame"]  # noqa: Y015
+    _WhichOneofArgType__min_speech_frame: _TypeAlias = _typing.Literal["_min_speech_frame", b"_min_speech_frame"]  # noqa: Y015
+    _WhichOneofReturnType__pad_start_frame: _TypeAlias = _typing.Literal["pad_start_frame"]  # noqa: Y015
+    _WhichOneofArgType__pad_start_frame: _TypeAlias = _typing.Literal["_pad_start_frame", b"_pad_start_frame"]  # noqa: Y015
+    _WhichOneofReturnType__smooth_window_size: _TypeAlias = _typing.Literal["smooth_window_size"]  # noqa: Y015
+    _WhichOneofArgType__smooth_window_size: _TypeAlias = _typing.Literal["_smooth_window_size", b"_smooth_window_size"]  # noqa: Y015
+    _WhichOneofReturnType__speech_threshold: _TypeAlias = _typing.Literal["speech_threshold"]  # noqa: Y015
+    _WhichOneofArgType__speech_threshold: _TypeAlias = _typing.Literal["_speech_threshold", b"_speech_threshold"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__max_speech_frame) -> _WhichOneofReturnType__max_speech_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__min_silence_frame) -> _WhichOneofReturnType__min_silence_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__min_speech_frame) -> _WhichOneofReturnType__min_speech_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__pad_start_frame) -> _WhichOneofReturnType__pad_start_frame | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__smooth_window_size) -> _WhichOneofReturnType__smooth_window_size | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__speech_threshold) -> _WhichOneofReturnType__speech_threshold | None: ...
+
+Global___ServerAhaVadPostProcessing: _TypeAlias = ServerAhaVadPostProcessing  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessingMaxSpeechFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ServerAhaVadPostProcessingMaxSpeechFrameValue: _TypeAlias = ServerAhaVadPostProcessingMaxSpeechFrameValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessingMinSilenceFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ServerAhaVadPostProcessingMinSilenceFrameValue: _TypeAlias = ServerAhaVadPostProcessingMinSilenceFrameValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessingMinSpeechFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ServerAhaVadPostProcessingMinSpeechFrameValue: _TypeAlias = ServerAhaVadPostProcessingMinSpeechFrameValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessingPadStartFrameValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ServerAhaVadPostProcessingPadStartFrameValue: _TypeAlias = ServerAhaVadPostProcessingPadStartFrameValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessingSmoothWindowSizeValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.int
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.int = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ServerAhaVadPostProcessingSmoothWindowSizeValue: _TypeAlias = ServerAhaVadPostProcessingSmoothWindowSizeValue  # noqa: Y015
+
+@_typing.final
+class ServerAhaVadPostProcessingSpeechThresholdValue(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_1_FIELD_NUMBER: _builtins.int
+    NULL_FIELD_NUMBER: _builtins.int
+    value_1: _builtins.float
+    null: _struct_pb2.NullValue.ValueType
+    def __init__(
+        self,
+        *,
+        value_1: _builtins.float = ...,
+        null: _struct_pb2.NullValue.ValueType = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["kind", b"kind", "null", b"null", "value_1", b"value_1"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_kind: _TypeAlias = _typing.Literal["value_1", "null"]  # noqa: Y015
+    _WhichOneofArgType_kind: _TypeAlias = _typing.Literal["kind", b"kind"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_kind) -> _WhichOneofReturnType_kind | None: ...
+
+Global___ServerAhaVadPostProcessingSpeechThresholdValue: _TypeAlias = ServerAhaVadPostProcessingSpeechThresholdValue  # noqa: Y015
 
 @_typing.final
 class ServerAhaVadProgressEvent(_message.Message):

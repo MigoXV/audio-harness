@@ -562,6 +562,256 @@
         }
       }
     },
+    "/api/v1/engines/{engine_id}/soft-prompts": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "List Soft Prompts",
+        "operationId": "list_soft_prompts_api_v1_engines__engine_id__soft_prompts_get",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SoftPromptRead"
+                  },
+                  "title": "Response List Soft Prompts Api V1 Engines  Engine Id  Soft Prompts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Create Soft Prompt",
+        "operationId": "create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftPromptRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engines/{engine_id}/soft-prompts/{prompt_id}": {
+      "put": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Replace Soft Prompt",
+        "operationId": "replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          },
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftPromptRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Delete Soft Prompt",
+        "operationId": "delete_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__delete",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          },
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engines/{engine_id}/soft-prompts/{prompt_id}/usage": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Soft Prompt Usage",
+        "operationId": "soft_prompt_usage_api_v1_engines__engine_id__soft_prompts__prompt_id__usage_get",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          },
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftPromptUsage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/models": {
       "get": {
         "tags": [
@@ -4474,6 +4724,47 @@
         ],
         "title": "AutomaticGainControlNode"
       },
+      "Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "file"
+        ],
+        "title": "Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post"
+      },
       "Body_create_voice_api_v1_voices_post": {
         "properties": {
           "name": {
@@ -4612,6 +4903,42 @@
           "embeddings_json"
         ],
         "title": "Body_register_audio_api_v1_vector_spaces__collection_name__points_audio_post"
+      },
+      "Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put"
       },
       "Body_search_audio_api_v1_vector_spaces__collection_name__search_audio_post": {
         "properties": {
@@ -6922,6 +7249,84 @@
           "id"
         ],
         "title": "SemanticVadNode"
+      },
+      "SoftPromptConfig": {
+        "properties": {
+          "num_virtual_tokens": {
+            "type": "integer",
+            "title": "Num Virtual Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "num_virtual_tokens"
+        ],
+        "title": "SoftPromptConfig"
+      },
+      "SoftPromptRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "config": {
+            "$ref": "#/components/schemas/SoftPromptConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "model",
+          "type",
+          "config"
+        ],
+        "title": "SoftPromptRead"
+      },
+      "SoftPromptUsage": {
+        "properties": {
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          }
+        },
+        "type": "object",
+        "required": [
+          "references"
+        ],
+        "title": "SoftPromptUsage"
       },
       "SpeakerClusteringNode": {
         "properties": {

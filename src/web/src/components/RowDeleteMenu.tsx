@@ -6,12 +6,13 @@ interface Props {
   name: string;
   disabled?: boolean;
   renderContextTrigger?: (dropdown: ReactElement) => ReactElement;
+  actions?: MenuAction[];
   listHeading: RefObject<HTMLHeadingElement | null>;
   onDelete: () => Promise<void>;
   onError: (message: string) => void;
 }
 
-export function RowDeleteMenu({ name, disabled, renderContextTrigger, listHeading, onDelete, onError }: Props) {
+export function RowDeleteMenu({ name, disabled, renderContextTrigger, actions = [], listHeading, onDelete, onError }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const [deleting, setDeleting] = useState(false);
@@ -39,7 +40,8 @@ export function RowDeleteMenu({ name, disabled, renderContextTrigger, listHeadin
 
   const label = `${name}的操作`;
   const items: MenuAction[] = [
-    { id: "delete", label: "删除", tone: "danger", disabled: busy, onSelect: () => void remove() },
+    ...actions.map(action => busy ? { ...action, disabled: true as const } : action),
+    { id: "delete", label: "删除", separatorBefore: actions.length > 0, tone: "danger", disabled: busy, onSelect: () => void remove() },
   ];
 
   const dropdown = (

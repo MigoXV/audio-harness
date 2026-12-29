@@ -1,4 +1,4 @@
-import { Button, Dropdown, IconButton, Loading, SearchInput, Toast, ViewSwitcher } from "@eacsu/mina-ui";
+import { Button, CardAction, CardGrid, Dropdown, IconButton, Loading, ResourceCard, SearchInput, Toast, ViewSwitcher } from "@eacsu/mina-ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -12,6 +12,7 @@ import { engineDetailHref } from "../features/engines/engineLocation";
 import { checkDateLabel, healthGroup, protocolLabel, healthLabels, kindMeta, readCatalog, statusLabel } from "../features/engines/model";
 import type { HealthFilter, ProbeIssue } from "../features/engines/model";
 import "../features/engines/console.css";
+import "../components/resourceGallery.css";
 
 import { ChoiceField } from "../components/ChoiceField";
 
@@ -34,8 +35,6 @@ const capabilityTabs = ["all", "vad", "asr", "llm", "tts", "embedding", "diariza
 function EngineKindIcon({ kind }: { kind: EngineKind }) {
   return <span className={`ec-kind-icon ec-icon-${kind}`} aria-hidden="true" />;
 }
-
-const compactKinds: Partial<Record<EngineKind, string>> = { asr: "ASR", vad: "VAD", llm: "Responses", tts: "TTS", embedding: "音频向量" };
 
 function pageScroller() {
   return document.scrollingElement ?? document.documentElement;
@@ -74,12 +73,12 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   const [probes, setProbes] = useState<Record<string, ProbeState>>({});
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const editorOrigin = useRef<HTMLElement | null>(null);
   const lifecycleOrigin = useRef<HTMLElement | null>(null);
   const [actionsTrigger, setActionsTrigger] = useState<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const table = useRef<HTMLTableElement>(null);
+  const gallery = useRef<HTMLElement>(null);
   const restoreList = useRef<EngineListSnapshot | undefined>(undefined);
   useLayoutEffect(() => {
     if (engineId) restoreList.current = listSnapshot;
@@ -90,7 +89,7 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     if (engineId || !snapshot || !catalog.data) return;
     restoreList.current = undefined;
     pageScroller().scrollTop = snapshot.pageScrollTop;
-    const target = Array.from(table.current?.querySelectorAll("a") ?? []).find(link => link.getAttribute("href") === snapshot.trigger);
+    const target = Array.from(gallery.current?.querySelectorAll("a") ?? []).find(link => link.getAttribute("href") === snapshot.trigger);
     (target ?? headingRef.current)?.focus({ preventScroll: true });
   }, [catalog.data, engineId, listSnapshot]);
   const upsert = useCallback((item: EngineAsset) => {
@@ -218,7 +217,9 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
       } else headingRef.current?.focus();
     });
   };
-  const openEdit = (item: EngineAsset) => { editorOrigin.current = document.activeElement as HTMLElement; setEditing(item); };
+  const actionOrigin = (item: EngineAsset) => gallery.current?.querySelector<HTMLElement>(`[data-engine-id="${CSS.escape(item.id)}"] button`)
+    ?? document.activeElement as HTMLElement | null;
+  const openEdit = (item: EngineAsset) => { editorOrigin.current = actionOrigin(item); setEditing(item); };
   const finishImport = (count: number, skippedBuiltin: number) => {
     setNotice(`已导入 ${count} 个引擎。${skippedBuiltin > 0 ? `已跳过 ${skippedBuiltin} 个旧 Dummy 条目，可在工作流节点中选择内置执行方式。` : ""}`);
     void client.invalidateQueries({ queryKey: catalogKey, exact: true });
@@ -226,23 +227,33 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
   };
   const changeLifecycle = async (item: EngineAsset, action: "enable" | "disable") => {
     if (action === "disable") {
-      lifecycleOrigin.current = document.activeElement as HTMLElement | null;
+      lifecycleOrigin.current = actionOrigin(item);
       setDisabling(item);
       return;
     }
-    try { await run(item.id, async () => { persist(await api.updateEngine(item.id, { enabled: true })); setMessages(current => ({ ...current, [item.id]: "引擎已启用，等待实际健康探测。" })); }); }
-    catch (reason) { setMessages(current => ({ ...current, [item.id]: errorMessage(reason, "引擎启用失败。") })); }
+    setListError(null);
+    try {
+      await run(item.id, async () => persist(await api.updateEngine(item.id, { enabled: true })));
+      setMessages(current => ({ ...current, [item.id]: "引擎已启用，等待实际健康探测。" }));
+      if (!engineId) setNotice(`已启用 ${item.name}。`);
+    } catch (reason) {
+      const message = errorMessage(reason, "引擎启用失败。");
+      if (engineId) setMessages(current => ({ ...current, [item.id]: message }));
+      else setListError(message);
+    }
   };
   const confirmDisable = async () => {
     if (!disabling) return;
     await run(disabling.id, async () => {
       persist(await api.updateEngine(disabling.id, { enabled: false }));
       setMessages(current => ({ ...current, [disabling.id]: "引擎已停用。" }));
+      if (!engineId) setNotice(`已停用 ${disabling.name}。`);
       setDisabling(null);
+      restoreFocus(lifecycleOrigin.current);
     });
   };
   const remove = async (item: EngineAsset) => {
-    setDeleteError(null);
+    setListError(null);
     setNotice(null);
     await run(item.id, async () => {
       await api.deleteEngine(item.id);
@@ -264,24 +275,30 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
     if (sort === "updated") values.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id));
     return values;
   }, [items, kind, health, query, sort]);
-  const showTable = !engineId && filtered.length > 0;
+  const showGallery = !engineId && filtered.length > 0;
   useLayoutEffect(() => {
-    const element = table.current;
-    const area = element?.parentElement;
-    if (!showTable || !element || !area) return;
-    // 工具栏和页脚先参与布局，再按表格剩余空间容纳的完整行数分页。
+    const area = gallery.current;
+    const grid = area?.firstElementChild;
+    if (!showGallery || !area || !grid) return;
+    // 直接读取 Mina CardGrid 排版后的列数与卡片高度，筛选换行后仍只显示完整行。
     const measure = () => {
-      const rowHeight = element.tBodies[0]?.rows[0]?.getBoundingClientRect().height;
-      if (!rowHeight || !area.clientHeight) return;
-      const available = area.clientHeight - (element.tHead?.offsetHeight ?? 0) - 1;
-      setPageSize(Math.max(1, Math.floor(available / rowHeight)));
+      const card = grid.firstElementChild?.getBoundingClientRect();
+      if (!card?.height || !card.width || !area.clientHeight) return;
+      // 极矮的横屏也为一整排留出位置，避免页脚覆盖卡片。
+      area.style.minHeight = Math.ceil(card.height) + "px";
+      const style = getComputedStyle(grid);
+      const columnGap = parseFloat(style.columnGap) || 0;
+      const columns = Math.round((area.clientWidth + columnGap) / (card.width + columnGap));
+      const gap = parseFloat(style.rowGap) || 0;
+      const rows = Math.max(1, Math.floor((area.clientHeight + gap) / (card.height + gap)));
+      if (columns > 0) setPageSize(columns * rows);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(area);
-    observer.observe(element);
+    observer.observe(grid);
     return () => observer.disconnect();
-  }, [showTable]);
+  }, [showGallery]);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(Math.floor(firstIndex / pageSize) + 1, pages);
   const start = (currentPage - 1) * pageSize;
@@ -357,10 +374,10 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
               </Button>
             </div>
           )}
-          {deleteError && (
+          {listError && (
             <div className="alert alert-error" role="alert">
-              <span>{deleteError}</span>
-              <Button variant="ghost" onClick={() => setDeleteError(null)}>
+              <span>{listError}</span>
+              <Button variant="ghost" onClick={() => setListError(null)}>
                 关闭
               </Button>
             </div>
@@ -467,125 +484,64 @@ export function EngineConsolePage({ api, refreshVersion }: Props) {
             </div>
           ) : (
             <>
-              <div className="ec-records">
-                <table className="ec-table" aria-label="引擎列表" ref={table}>
-                  <colgroup>
-                    <col />
-                    <col />
-                    <col />
-                    <col />
-                    <col />
-                    <col />
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th scope="col">服务实例</th>
-                      <th scope="col">处理能力</th>
-                      <th scope="col" className="ec-address">
-                        连接 / 接口
-                      </th>
-                      <th scope="col">最近检查结果</th>
-                      <th scope="col">引用</th>
-                      <th scope="col">操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.map((item) => {
-                      const activity = probes[item.id];
-                      const checking = activity === "checking";
-                      const status = !item.enabled ? "disabled" : checking ? "checking" : activity ? "unhealthy" : item.status;
-                      const label = !item.enabled ? statusLabel(item) : checking ? "检测中" : (activity?.label ?? statusLabel(item));
-                      const compactKind = compactKinds[item.kind];
-                      return (
-                        <tr key={item.id}>
-                          <td>
-                            <Link
-                              className="ec-name"
-                              aria-label={item.name}
-                              title={item.name}
-                              to={engineDetailHref(item.id)}
-                              onClick={(event) => followDetail(event, engineDetailHref(item.id))}
-                            >
-                              <EngineKindIcon kind={item.kind} />
-                              <span>
-                                <strong>{item.name}</strong>
-                                <small title={item.slug}>{item.slug}</small>
-                              </span>
-                            </Link>
-                          </td>
-                          <td className="ec-kind">
-                            {compactKind ? (
-                              <>
-                                <span className="ec-capability-long">{kindMeta[item.kind].label}</span>
-                                <span className="ec-capability-short">{compactKind}</span>
-                              </>
-                            ) : (
-                              kindMeta[item.kind].label
+              <section className="resource-gallery ec-gallery" aria-label="引擎目录" ref={gallery}>
+                <CardGrid maxColumns={4} minCardWidth={252}>
+                  {visible.map(item => {
+                    const activity = probes[item.id];
+                    const checking = activity === "checking";
+                    const status = !item.enabled ? "disabled" : checking ? "unknown" : activity ? "unhealthy" : healthGroup(item);
+                    const label = !item.enabled ? statusLabel(item) : checking ? "检测中" : (activity?.label ?? statusLabel(item));
+                    const href = engineDetailHref(item.id);
+                    return (
+                      <RowDeleteMenu
+                        key={item.id}
+                        name={item.name}
+                        disabled={batch || pending.has(item.id)}
+                        listHeading={headingRef}
+                        onDelete={() => remove(item)}
+                        onError={setListError}
+                        actions={[
+                          { id: "edit", label: "编辑", onSelect: () => openEdit(item) },
+                          { id: "probe", label: "复检", disabled: !item.enabled, onSelect: () => void probe(item) },
+                          { id: "references", label: "查看引用", onSelect: () => openDetails(engineDetailHref(item.id, "references"), href) },
+                          { id: "lifecycle", label: item.enabled ? "停用" : "启用", onSelect: () => void changeLifecycle(item, item.enabled ? "disable" : "enable") },
+                        ]}
+                        renderContextTrigger={menu => (
+                          <ResourceCard
+                            role="group" aria-label={item.name} data-engine-id={item.id} tabIndex={-1}
+                            title={item.name} actions={menu}
+                            renderAction={title => (
+                              <CardAction asChild>
+                                <Link aria-label={item.name} to={href} onClick={event => followDetail(event, href)}>
+                                  <EngineKindIcon kind={item.kind} />
+                                  {title}
+                                </Link>
+                              </CardAction>
                             )}
-                          </td>
-                          <td className="ec-address">
-                            <code title={item.target}>{item.target}</code>
-                            <small>
-                              {protocolLabel(item.protocol)} · {item.api}
-                            </small>
-                          </td>
-                          <td className="ec-status" aria-busy={checking}>
-                            <span className={`status-chip engine-${status}`}>{label}</span>
-                            <small>
-                              {!item.enabled ? (
-                                "未参与检查"
-                              ) : item.status_observed_at ? (
-                                <time dateTime={item.status_observed_at}>{checkDateLabel(item.status_observed_at)}</time>
-                              ) : (
-                                checkDateLabel(null)
+                            description={<>
+                              <span>{kindMeta[item.kind].label} · {protocolLabel(item.protocol)}</span>
+                              <code title={item.target}>{item.target}</code>
+                            </>}
+                            footer={<>
+                              <span className="ec-card-status" data-health={status} aria-busy={checking}
+                                title={item.enabled ? checkDateLabel(item.status_observed_at) : "未参与检查"}>
+                                {label}
+                                {item.enabled && item.status_observed_at && (
+                                  <time className="sr-only" dateTime={item.status_observed_at}>{checkDateLabel(item.status_observed_at)}</time>
+                                )}
+                              </span>
+                              {item.enabled && !activity && item.probe_latency_ms != null && (
+                                <span title="最近探测延迟">{Math.round(item.probe_latency_ms)} ms</span>
                               )}
-                            </small>
-                          </td>
-                          <td className="ec-row-references">
-                            <Link
-                              className="mi-button mi-ghost"
-                              aria-label={`查看 ${item.name} 引用`}
-                              to={engineDetailHref(item.id, "references")}
-                              onClick={(event) => followDetail(event, engineDetailHref(item.id, "references"))}
-                            >
-                              查看
-                            </Link>
-                          </td>
-                          <td className="ec-row-actions">
-                            <div className="ec-row-action-buttons">
-                              <Button
-                                variant="ghost"
-                                aria-label={`编辑 ${item.name}`}
-                                disabled={batch || pending.has(item.id)}
-                                onClick={() => openEdit(item)}
-                              >
-                                编辑
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                aria-label={`复检 ${item.name}`}
-                                disabled={batch || pending.has(item.id) || !item.enabled}
-                                title={!item.enabled ? "引擎已停用，无法复检" : undefined}
-                                onClick={() => void probe(item)}
-                              >
-                                复检
-                              </Button>
-                              <RowDeleteMenu
-                                name={item.name}
-                                disabled={batch || pending.has(item.id)}
-                                listHeading={headingRef}
-                                onDelete={() => remove(item)}
-                                onError={setDeleteError}
-                              />
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <footer className="ec-table-footer">
+                            </>}
+                          />
+                        )}
+                      />
+                    );
+                  })}
+                </CardGrid>
+              </section>
+              <footer className="ec-gallery-footer">
                 <span aria-live="polite">{start + 1}–{start + visible.length} / {filtered.length} 个服务实例</span>
                 {pages > 1 && (
                   <nav className="ec-pagination" aria-label="引擎分页">

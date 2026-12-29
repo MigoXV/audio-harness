@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { AudioHarnessApi, EngineAsset } from "../../api/types";
 import { ApiError, errorMessage } from "../../api/client";
+import { SoftPromptDirectory } from "./SoftPromptDirectory";
 import { dateLabel, healthGroup, protocolLabel, kindMeta, statusLabel, type ProbeIssue } from "./model";
 
 interface Props {
@@ -370,6 +371,11 @@ export function EngineDetails({ api, engineId, initial, initialTab = "diagnosis"
                   },
                 ]
               : []),
+            ...(item.kind === "asr" ? [{
+              value: "soft-prompts",
+              label: "软提示词",
+              content: <SoftPromptDirectory key={item.id + ":" + item.revision} api={api} engine={item} blocked={blocked} />,
+            }] : []),
             {
               value: "references",
               label: "引用关系",

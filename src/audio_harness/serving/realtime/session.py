@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
-import re
 from pathlib import Path
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -70,7 +69,7 @@ from openai.types.realtime.conversation_item_input_audio_transcription_failed_ev
 )
 
 from audio_harness.inferencers.asr.base import AsrInferencer
-from audio_harness.workflows.models import SOFT_PROMPT_PATTERN
+from audio_harness.engines.soft_prompts import valid_prompt_id
 from audio_harness.agent_backends.base import AgentBackendGateway
 from audio_harness.inferencers.limits import ResizableConcurrencyLimiter
 from audio_harness.engines.pool import InferencerPool
@@ -230,8 +229,8 @@ def soft_prompt_patch(payload: dict[str, Any], aha_version: str | None) -> dict[
     if aha_version != "v1":
         raise SessionConfigurationError(path, "软提示词需要启用 x_aha=v1")
     value = transcription["soft_prompt"]
-    if value is not None and (not isinstance(value, str) or not re.fullmatch(SOFT_PROMPT_PATTERN, value)):
-        raise SessionConfigurationError(path, "请输入不含空白字符和尖括号的提示词名称，或使用 null 清除")
+    if value is not None and (not isinstance(value, str) or not valid_prompt_id(value)):
+        raise SessionConfigurationError(path, "请输入有效的软提示词 ID，或使用 null 清除")
     return {"soft_prompt": value}
 
 
@@ -1270,7 +1269,7 @@ class RealtimeTranscriptionSession:
                 event_id=event_id(),
                 vad_turn_id=turn.vad_turn_id,
                 physical_segment_id=segment.physical_segment_id,
-                item_id=self._vad_item_id(),
+                **({"item_id": item_id} if (item_id := self._vad_item_id()) is not None else {}),
                 audio_start_ms=round(
                     segment.start_sample * 1000 / segment.sample_rate
                 ),
@@ -1349,7 +1348,7 @@ class RealtimeTranscriptionSession:
                 event_id=event_id(),
                 vad_turn_id=segment.turn_id,
                 physical_segment_id=segment.physical_segment_id,
-                item_id=self._vad_item_id(),
+                **({"item_id": item_id} if (item_id := self._vad_item_id()) is not None else {}),
                 audio_start_ms=round(
                     segment.start_sample * 1000 / segment.sample_rate
                 ),
@@ -1695,7 +1694,7 @@ class RealtimeTranscriptionSession:
                     processed_audio_ms=round(
                         event.processed_samples * 1000 / event.sample_rate
                     ),
-                    final=True if event.final else None,
+                    **({"final": True} if event.final else {}),
                 )
             )
             return

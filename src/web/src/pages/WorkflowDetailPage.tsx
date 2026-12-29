@@ -442,7 +442,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
             document={document}
             nodeTypes={workbench.nodeTypes}
             engines={workbench.engines}
-            vectorApi={api}
+            api={api}
             diagnostics={workbench.validation.diagnostics}
             desktopLayout={desktopBuild}
             sidebarOpen={sidebarOpen}
@@ -516,6 +516,7 @@ function WorkflowDetail({ api, refreshVersion, workflowId, tab }: Props & { work
                 ) : (
                   <RealtimeTestPanel
                     api={api}
+                    binding={{ workflowId, revision: workflow.active_revision }}
                     model={workflow.slug}
                     workflowKind="transcription"
                     canTest
