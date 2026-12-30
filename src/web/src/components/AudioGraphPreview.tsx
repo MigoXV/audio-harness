@@ -1,3 +1,4 @@
+import { Button, IconButton, Toolbar, Tooltip } from "@eacsu/mina-ui";
 import { useEffect, useState } from "react";
 import { applyNodeChanges, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -54,39 +55,59 @@ function PreviewCanvas({ document, nodeTypes }: Props) {
     return () => { cancelled = true; };
   }, [ready, document, initial, getInternalNode, fitView]);
 
-  return <>
-    <div className="workflow-overview-zoom" aria-label="画布缩放">
-      <button type="button" className="icon-button" aria-label="缩小画布" onClick={() => void zoomOut()}>−</button>
-      <output aria-label="画布缩放比例">{Math.round(zoom * 100)}%</output>
-      <button type="button" className="icon-button" aria-label="放大画布" onClick={() => void zoomIn()}>+</button>
-      <button type="button" className="text-button" onClick={() => void fitView({ ...fitOptions, duration: 180 })}>适应视图</button>
-    </div>
-    <div className="audio-canvas workflow-preview-canvas" role="region" aria-label="只读流程预览">
-      <ReactFlow
-        nodes={drawing.nodes}
-        edges={drawing.edges}
-        nodeTypes={flowNodeTypes}
-        edgeTypes={flowEdgeTypes}
-        onNodesChange={(changes) => {
-          const dimensions = changes.filter((change) => change.type === "dimensions");
-          if (dimensions.length) setDrawing((current) => ({ ...current, nodes: applyNodeChanges(dimensions, current.nodes) }));
-        }}
-        fitView
-        fitViewOptions={fitOptions}
-        minZoom={.01}
-        maxZoom={1.6}
-        zoomOnScroll={false}
-        preventScrolling={false}
-        onMove={(_event, viewport) => setZoom(viewport.zoom)}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        elementsSelectable={false}
-        edgesReconnectable={false}
-        nodesFocusable={false}
-        edgesFocusable={false}
-        disableKeyboardA11y
-        deleteKeyCode={null}
-      />
-    </div>
-  </>;
+  return (
+    <>
+      <div className="workflow-overview-zoom">
+        <Toolbar label="画布缩放">
+          <Tooltip
+            content="缩小画布"
+            trigger={
+              <IconButton type="button" label="缩小画布" onClick={() => void zoomOut()}>
+                −
+              </IconButton>
+            }
+          />
+          <output aria-label="画布缩放比例">{Math.round(zoom * 100)}%</output>
+          <Tooltip
+            content="放大画布"
+            trigger={
+              <IconButton type="button" label="放大画布" onClick={() => void zoomIn()}>
+                +
+              </IconButton>
+            }
+          />
+          <Button variant="ghost" type="button" onClick={() => void fitView({ ...fitOptions, duration: 180 })}>
+            适应视图
+          </Button>
+        </Toolbar>
+      </div>
+      <div className="audio-canvas workflow-preview-canvas" role="region" aria-label="只读流程预览">
+        <ReactFlow
+          nodes={drawing.nodes}
+          edges={drawing.edges}
+          nodeTypes={flowNodeTypes}
+          edgeTypes={flowEdgeTypes}
+          onNodesChange={(changes) => {
+            const dimensions = changes.filter((change) => change.type === "dimensions");
+            if (dimensions.length) setDrawing((current) => ({ ...current, nodes: applyNodeChanges(dimensions, current.nodes) }));
+          }}
+          fitView
+          fitViewOptions={fitOptions}
+          minZoom={0.01}
+          maxZoom={1.6}
+          zoomOnScroll={false}
+          preventScrolling={false}
+          onMove={(_event, viewport) => setZoom(viewport.zoom)}
+          nodesConnectable={false}
+          nodesDraggable={false}
+          elementsSelectable={false}
+          edgesReconnectable={false}
+          nodesFocusable={false}
+          edgesFocusable={false}
+          disableKeyboardA11y
+          deleteKeyCode={null}
+        />
+      </div>
+    </>
+  );
 }

@@ -6,6 +6,7 @@ export type EngineKind = Schemas["EngineKind"];
 export type EngineApi = Schemas["EngineApi"];
 export type EngineProtocol = Schemas["EngineProtocol"];
 export type EngineStatus = Schemas["EngineStatus"];
+export type SoftPrompt = Schemas["SoftPromptRead"];
 export type EngineAsset = Schemas["EngineRead"];
 export type EngineListResponse = Schemas["EngineList"];
 export type EngineValidation = Schemas["EngineValidationRead"];
@@ -30,6 +31,7 @@ export type AudioEdge = Schemas["AudioEdge"];
 export type NamedOutputBinding = Schemas["NamedOutputBinding"];
 export type NodePosition = Schemas["NodePosition"];
 export type AudioNodeType = Schemas["AudioNodeTypeRead"];
+export type AudioWorkflowListItem = Schemas["AudioWorkflowListItemRead"];
 export type AudioWorkflow = Schemas["AudioWorkflowRead"];
 export type AudioWorkflowDraft = Schemas["AudioWorkflowDraftRead"];
 export type AudioWorkflowRevision = Schemas["AudioWorkflowRevisionRead"];
@@ -37,6 +39,7 @@ export type AudioWorkflowValidation = Schemas["AudioWorkflowValidationRead"];
 export type GraphDiagnostic = Schemas["GraphDiagnosticRead"];
 export type AudioWorkflowCreate = Schemas["AudioWorkflowCreate"];
 
+export type VoiceAgentListItem = Schemas["VoiceAgentListItemRead"];
 export type VoiceAgent = Schemas["VoiceAgentRead"];
 export type VoiceAgentDraft = Schemas["VoiceAgentDraftRead"];
 export type VoiceAgentDefinition = Schemas["VoiceAgentDefinition"];
@@ -93,11 +96,15 @@ export interface AudioHarnessApi {
   validateEngines(): Promise<EngineValidation>;
   probeEngine(engineId: string): Promise<EngineValidationResult>;
   getEngineUsage(engineId: string, signal?: AbortSignal): Promise<Schemas["EngineUsageRead"]>;
+  listSoftPrompts(engineId: string, signal?: AbortSignal): Promise<SoftPrompt[]>;
+  getSoftPromptUsage(engineId: string, id: string, signal?: AbortSignal): Promise<Schemas["SoftPromptUsage"]>;
+  uploadSoftPrompt(engineId: string, data: FormData, replaceId?: string): Promise<SoftPrompt>;
+  deleteSoftPrompt(engineId: string, id: string): Promise<void>;
   listEngineModels(engineId: string, signal?: AbortSignal): Promise<EngineModelList>;
   listEnginePresetVoices(engineId: string, signal?: AbortSignal): Promise<EnginePresetVoiceList>;
 
   listAudioNodeTypes(signal?: AbortSignal): Promise<AudioNodeType[]>;
-  listAudioWorkflows(signal?: AbortSignal): Promise<AudioWorkflow[]>;
+  listAudioWorkflows(signal?: AbortSignal, options?: { includeSummary?: boolean }): Promise<AudioWorkflowListItem[]>;
   createAudioWorkflow(payload: AudioWorkflowCreate): Promise<AudioWorkflow>;
   patchAudioWorkflow(workflowId: string, payload: Schemas["AudioWorkflowPatch"]): Promise<AudioWorkflow>;
   deleteAudioWorkflow(workflowId: string): Promise<void>;
@@ -109,7 +116,7 @@ export interface AudioHarnessApi {
   listAudioWorkflowRevisions(workflowId: string, signal?: AbortSignal): Promise<AudioWorkflowRevision[]>;
   restoreAudioWorkflowRevision(workflowId: string, revision: number, expectedRevision: number): Promise<AudioWorkflowDraft>;
 
-  listVoiceAgents(signal?: AbortSignal): Promise<VoiceAgent[]>;
+  listVoiceAgents(signal?: AbortSignal, options?: { includeSummary?: boolean }): Promise<VoiceAgentListItem[]>;
   createVoiceAgent(payload: Schemas["VoiceAgentCreate"]): Promise<VoiceAgent>;
   deleteVoiceAgent(profileId: string): Promise<void>;
   getVoiceAgentDraft(profileId: string, signal?: AbortSignal): Promise<VoiceAgentDraft>;

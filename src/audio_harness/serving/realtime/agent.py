@@ -345,7 +345,7 @@ class RealtimeAgentRuntime:
         if audio_input.get("noise_reduction") is not None:
             raise ValueError("本地语音工作流不支持 noise_reduction 配置")
         if audio_input.get("transcription") is not None:
-            raise ValueError("本地语音工作流的转写模型由公开路由固定")
+            raise ValueError("智能体转写模型由已发布工作流固定，仅允许覆盖软提示词")
         if "format" in audio_input:
             if audio_input["format"] is None:
                 raise ValueError("audio.input.format 不能为 null")

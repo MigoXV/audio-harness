@@ -10,7 +10,7 @@ export function useInspectorFocus(selectedId: string | null, offscreenFallback?:
     const focusOptions = offscreenFallback ? { preventScroll: true } : undefined;
     if (selectedId) {
       previousSelection.current = selectedId;
-      document.querySelector<HTMLElement>(".audio-inspector .icon-button")?.focus(focusOptions);
+      document.querySelector<HTMLElement>(".audio-inspector > header button")?.focus(focusOptions);
     } else if (previousSelection.current) {
       const node = Array.from(document.querySelectorAll<HTMLElement>(".react-flow__node"))
         .find((item) => item.dataset.id === previousSelection.current);

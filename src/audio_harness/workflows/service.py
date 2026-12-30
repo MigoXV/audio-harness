@@ -5,13 +5,16 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from audio_harness.engines.pool import InferencerPool
+from audio_harness.engines.soft_prompts import list_prompts, management_url
 from audio_harness.workflows.compiler import (
+    AudioGraphDiagnostic,
+    AudioGraphValidationError,
     CompiledAudioGraph,
     compile_audio_graph,
     compiled_audio_graph_document,
     restore_audio_graph,
 )
-from audio_harness.workflows.models import AudioWorkflowDocument
+from audio_harness.workflows.models import AudioWorkflowDocument, WorkflowTopology
 from audio_harness.workflows.repository import (
     AudioWorkflowDraft,
     AudioWorkflowRepository,
@@ -101,6 +104,11 @@ class AudioWorkflowService:
     async def list(self) -> tuple[AudioWorkflowSummary, ...]:
         return await self.repository.list()
 
+    async def list_with_topology(
+        self,
+    ) -> tuple[tuple[AudioWorkflowSummary, WorkflowTopology], ...]:
+        return await self.repository.list_with_topology()
+
     async def create(
         self,
         *,
@@ -149,10 +157,29 @@ class AudioWorkflowService:
         )
 
     async def compile(self, document: AudioWorkflowDocument) -> CompiledAudioGraph:
-        return compile_audio_graph(
+        plan = compile_audio_graph(
             document,
             assets=await self.repository.engine_assets(),
         )
+
+        # 两路正式转写共用同一实例，只需在校验和发布时读取一次目录。
+        available = None
+        missing = []
+        for node_id in sorted(plan.definition.formal_asr_ids):
+            node = plan.nodes[node_id]
+            engine = node.engine_snapshot
+            prompt = node.definition.config.soft_prompt
+            if not prompt or not engine or not management_url(engine):
+                continue
+            if available is None:
+                available = {item.id for item in await list_prompts(engine)}
+            if prompt not in available:
+                missing.append(AudioGraphDiagnostic(
+                    "soft_prompt_not_found", f"ASR 引擎未加载软提示词「{prompt}」", node_id=node_id,
+                ))
+        if missing:
+            raise AudioGraphValidationError(missing)
+        return plan
 
     async def validate_draft(self, workflow_id: str) -> CompiledAudioGraph:
         return await self.compile((await self.get_draft(workflow_id)).document)

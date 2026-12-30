@@ -562,6 +562,256 @@
         }
       }
     },
+    "/api/v1/engines/{engine_id}/soft-prompts": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "List Soft Prompts",
+        "operationId": "list_soft_prompts_api_v1_engines__engine_id__soft_prompts_get",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SoftPromptRead"
+                  },
+                  "title": "Response List Soft Prompts Api V1 Engines  Engine Id  Soft Prompts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Create Soft Prompt",
+        "operationId": "create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftPromptRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engines/{engine_id}/soft-prompts/{prompt_id}": {
+      "put": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Replace Soft Prompt",
+        "operationId": "replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          },
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftPromptRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Delete Soft Prompt",
+        "operationId": "delete_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__delete",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          },
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engines/{engine_id}/soft-prompts/{prompt_id}/usage": {
+      "get": {
+        "tags": [
+          "engines"
+        ],
+        "summary": "Soft Prompt Usage",
+        "operationId": "soft_prompt_usage_api_v1_engines__engine_id__soft_prompts__prompt_id__usage_get",
+        "parameters": [
+          {
+            "name": "engine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Engine Id"
+            }
+          },
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoftPromptUsage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/models": {
       "get": {
         "tags": [
@@ -1507,17 +1757,39 @@
         ],
         "summary": "List Audio Workflows",
         "operationId": "list_audio_workflows_api_v1_audio_workflows_get",
+        "parameters": [
+          {
+            "name": "include_summary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Summary"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AudioWorkflowRead"
-                  },
                   "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AudioWorkflowListItemRead"
+                  },
                   "title": "Response List Audio Workflows Api V1 Audio Workflows Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1531,14 +1803,14 @@
         "summary": "Create Audio Workflow",
         "operationId": "create_audio_workflow_api_v1_audio_workflows_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AudioWorkflowCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -2031,17 +2303,39 @@
         ],
         "summary": "List Voice Agents",
         "operationId": "list_voice_agents_api_v1_voice_agents_get",
+        "parameters": [
+          {
+            "name": "include_summary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Summary"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/VoiceAgentRead"
-                  },
                   "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VoiceAgentListItemRead"
+                  },
                   "title": "Response List Voice Agents Api V1 Voice Agents Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2055,14 +2349,14 @@
         "summary": "Create Voice Agent",
         "operationId": "create_voice_agent_api_v1_voice_agents_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VoiceAgentCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -3669,6 +3963,18 @@
             "type": "boolean",
             "title": "Remove Punctuation",
             "default": false
+          },
+          "soft_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[^\\s<>]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soft Prompt"
           }
         },
         "additionalProperties": false,
@@ -3797,6 +4103,13 @@
                 "type": "null"
               }
             ]
+          },
+          "accepted_apis": {
+            "items": {
+              "$ref": "#/components/schemas/EngineApi"
+            },
+            "type": "array",
+            "title": "Accepted Apis"
           },
           "required_capability": {
             "anyOf": [
@@ -4096,6 +4409,81 @@
         ],
         "title": "AudioWorkflowDraftUpdate"
       },
+      "AudioWorkflowListItemRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "draft_revision": {
+            "type": "integer",
+            "title": "Draft Revision"
+          },
+          "active_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowTopology"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "draft_revision",
+          "active_revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AudioWorkflowListItemRead"
+      },
       "AudioWorkflowPatch": {
         "properties": {
           "name": {
@@ -4336,6 +4724,47 @@
         ],
         "title": "AutomaticGainControlNode"
       },
+      "Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "file"
+        ],
+        "title": "Body_create_soft_prompt_api_v1_engines__engine_id__soft_prompts_post"
+      },
       "Body_create_voice_api_v1_voices_post": {
         "properties": {
           "name": {
@@ -4474,6 +4903,42 @@
           "embeddings_json"
         ],
         "title": "Body_register_audio_api_v1_vector_spaces__collection_name__points_audio_post"
+      },
+      "Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_replace_soft_prompt_api_v1_engines__engine_id__soft_prompts__prompt_id__put"
       },
       "Body_search_audio_api_v1_vector_spaces__collection_name__search_audio_post": {
         "properties": {
@@ -4720,6 +5185,7 @@
         "enum": [
           "ux_denoise",
           "ux_speech",
+          "aha_realtime_asr",
           "ux_vad",
           "responses",
           "qwen_tts_duplex",
@@ -5240,6 +5706,7 @@
         "type": "string",
         "enum": [
           "grpc",
+          "websocket",
           "https",
           "dummy"
         ],
@@ -6783,6 +7250,84 @@
         ],
         "title": "SemanticVadNode"
       },
+      "SoftPromptConfig": {
+        "properties": {
+          "num_virtual_tokens": {
+            "type": "integer",
+            "title": "Num Virtual Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "num_virtual_tokens"
+        ],
+        "title": "SoftPromptConfig"
+      },
+      "SoftPromptRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "config": {
+            "$ref": "#/components/schemas/SoftPromptConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "model",
+          "type",
+          "config"
+        ],
+        "title": "SoftPromptRead"
+      },
+      "SoftPromptUsage": {
+        "properties": {
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "References"
+          }
+        },
+        "type": "object",
+        "required": [
+          "references"
+        ],
+        "title": "SoftPromptUsage"
+      },
       "SpeakerClusteringNode": {
         "properties": {
           "engine_id": {
@@ -7256,6 +7801,44 @@
         ],
         "title": "StreamingSpeakerDiarizationNode"
       },
+      "TopologyEdge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "TopologyEdge"
+      },
+      "TopologyNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "TopologyNode"
+      },
       "VadAudioPreviewRead": {
         "properties": {
           "audio_base64": {
@@ -7375,6 +7958,15 @@
       },
       "VectorSearchNodeConfig": {
         "properties": {
+          "execution": {
+            "type": "string",
+            "enum": [
+              "search",
+              "dummy"
+            ],
+            "title": "Execution",
+            "default": "search"
+          },
           "collection_name": {
             "type": "string",
             "maxLength": 255,
@@ -7511,6 +8103,51 @@
           "vectors"
         ],
         "title": "VectorSpaceRead"
+      },
+      "VoiceAgentBindings": {
+        "properties": {
+          "workflow_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Name"
+          },
+          "responses_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responses Model"
+          },
+          "tts_engine_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tts Engine Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workflow_name",
+          "responses_model",
+          "tts_engine_name"
+        ],
+        "title": "VoiceAgentBindings"
       },
       "VoiceAgentCreate": {
         "properties": {
@@ -7704,6 +8341,81 @@
           "definition"
         ],
         "title": "VoiceAgentDraftUpdate"
+      },
+      "VoiceAgentListItemRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "draft_revision": {
+            "type": "integer",
+            "title": "Draft Revision"
+          },
+          "active_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceAgentBindings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "draft_revision",
+          "active_revision",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VoiceAgentListItemRead"
       },
       "VoiceAgentPatch": {
         "properties": {
@@ -8088,6 +8800,32 @@
           "revision"
         ],
         "title": "WorkflowSettingsUpdate"
+      },
+      "WorkflowTopology": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/TopologyNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/TopologyEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkflowTopology",
+        "description": "列表只需要节点类型和连接，边界节点使用保留的 $input 和 $output。"
       }
     }
   }

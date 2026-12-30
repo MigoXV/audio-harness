@@ -18,7 +18,7 @@ from audio_harness.engines.pool import InferencerPool
 from audio_harness.voice_agents.agent_backend_context import (
     agent_backend_system_context_instructions,
 )
-from audio_harness.voice_agents.models import VoiceAgentDefinition
+from audio_harness.voice_agents.models import VoiceAgentBindings, VoiceAgentDefinition
 from audio_harness.voice_agents.speaker_context import (
     speaker_context_policy_instructions,
 )
@@ -192,6 +192,11 @@ class VoiceAgentService:
 
     async def list(self) -> tuple[VoiceAgentSummary, ...]:
         return await self.repository.list()
+
+    async def list_with_bindings(
+        self,
+    ) -> tuple[tuple[VoiceAgentSummary, VoiceAgentBindings], ...]:
+        return await self.repository.list_with_bindings()
 
     async def create(
         self,

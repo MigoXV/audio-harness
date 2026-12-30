@@ -10,7 +10,7 @@ describe("工作流节点的真实配置摘要", () => {
     expect(workflowNodeSummary(node, [engine])[0][1]).toBe("ASR 服务 · 已停用");
   });
   it("does not invent a model for infrastructure nodes", () => {
-    const node: AudioNode = { id: "search", kind: "vector_search", config: { collection_name: "voices", vector_name: "embedding", include_embedding: false, top_k: 5, filter: {} } };
+    const node: AudioNode = { id: "search", kind: "vector_search", config: { execution: "search", collection_name: "voices", vector_name: "embedding", include_embedding: false, top_k: 5, filter: {} } };
     expect(workflowNodeSummary(node, [])).toEqual([["集合", "voices"], ["向量", "embedding"]]);
   });
   it("keeps new node types visible through their actual display name", () => {

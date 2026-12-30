@@ -1,28 +1,29 @@
-import { useRef, useState, type FormEvent } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
+import { Button, Card, Dialog, IconButton } from "@eacsu/mina-ui";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
-import type { AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
+import type { AudioHarnessApi, AudioNode, AudioNodeType, EngineAsset, VectorSpace } from "../api/types";
 import { validateWorkflowNodeDraft, WorkflowNodeEngine, WorkflowNodeParameters } from "./WorkflowNodeConfiguration";
 import { WorkflowNodeIcon } from "./WorkflowNodeIcon";
 import { WorkflowUiIcon } from "./WorkflowUiIcon";
 import { workflowNodePresentation } from "./workflowNodePresentation";
 
 interface Props {
+  api: AudioHarnessApi;
   draft: AudioNode;
   spec: AudioNodeType;
   engines: readonly EngineAsset[];
   vectorSpaces: readonly VectorSpace[];
+  vectorError?: string;
   desktop: boolean;
   onBack: () => void;
   onClose: () => void;
   onAdd: (node: AudioNode) => boolean;
 }
 
-export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, desktop, onBack, onClose, onAdd }: Props) {
+export function WorkflowNodeSetup({ api, draft, spec, engines, vectorSpaces, vectorError, desktop, onBack, onClose, onAdd }: Props) {
   const [node, setNode] = useState(draft);
   const [error, setError] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  const title = useRef<HTMLHeadingElement>(null);
   const presentation = workflowNodePresentation(node.kind, spec.display_name);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -35,7 +36,7 @@ export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, desktop,
       );
     });
     if (incomplete instanceof HTMLInputElement || incomplete instanceof HTMLTextAreaElement) {
-      const label = incomplete.labels?.[0]?.querySelector("span")?.textContent;
+      const label = incomplete.labels?.[0]?.textContent;
       setError(incomplete.validity.customError && incomplete instanceof HTMLTextAreaElement
         ? incomplete.validationMessage
         : `请为「${label ?? "数值参数"}」输入有效数字。`);
@@ -44,10 +45,10 @@ export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, desktop,
     }
     const problem = validateWorkflowNodeDraft(node, spec, engines, vectorSpaces);
     if (problem) {
-      const field = problem.field && elements.namedItem(problem.field);
-      const label = field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement
-        ? field.labels?.[0]?.querySelector("span")?.textContent
-        : null;
+      const control = problem.field && elements.namedItem(problem.field);
+      const field = control instanceof HTMLSelectElement
+        ? control.closest(".mi-field")?.querySelector<HTMLElement>('[role="combobox"]') : control;
+      const label = field instanceof HTMLElement ? field.closest(".mi-field")?.querySelector("label")?.textContent : null;
       setError(label ? `「${label}」${problem.message}` : problem.message);
       if (field instanceof HTMLElement) field.focus();
       return;
@@ -55,36 +56,72 @@ export function WorkflowNodeSetup({ draft, spec, engines, vectorSpaces, desktop,
     if (!onAdd(node)) setError("当前视野没有足够空间。缩小或平移画布后重试。");
   };
 
-  const content = <Dialog.Content className={`workflow-node-setup${desktop ? "" : " workflow-node-setup-modal"}`}
-    aria-describedby={undefined}
-    onOpenAutoFocus={(event) => {
-      event.preventDefault();
-      const firstField = form.current?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled)");
-      (firstField ?? title.current)?.focus({ preventScroll: true });
-    }}
-    onCloseAutoFocus={(event) => event.preventDefault()}
-    onEscapeKeyDown={(event) => event.stopPropagation()}
-    onInteractOutside={(event) => event.preventDefault()}>
-    <header>
-      <WorkflowNodeIcon icon={presentation.icon} />
-      <Dialog.Title ref={title} tabIndex={-1}>配置{presentation.title}</Dialog.Title>
-      <Dialog.Close className="icon-button" aria-label="关闭节点初始化"><WorkflowUiIcon name="close" /></Dialog.Close>
-    </header>
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      form.current?.querySelector<HTMLElement>('input:enabled:not([type="hidden"]), [role="combobox"]:enabled, textarea:enabled')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [desktop]);
+
+  const content = (
     <form ref={form} noValidate onSubmit={submit} onChange={() => setError(null)}>
       <div className="workflow-node-setup-body">
-        {spec.required_api != null && <WorkflowNodeEngine node={node} spec={spec} engines={engines} onChange={setNode} initializing />}
-        <WorkflowNodeParameters node={node} vectorSpaces={vectorSpaces} onChange={setNode} initializing />
+        {spec.required_api != null && (
+          <WorkflowNodeEngine node={node} spec={spec} engines={engines} onChange={setNode} initializing />
+        )}
+        <WorkflowNodeParameters api={api} engines={engines} node={node} vectorSpaces={vectorSpaces} vectorError={vectorError} onChange={setNode} initializing />
       </div>
-      {error && <p className="workflow-node-setup-error" role="alert">{error}</p>}
+      {error && (
+        <p className="workflow-node-setup-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="panel-actions">
-        <button type="button" className="text-button" onClick={onBack}>返回节点库</button>
-        <Dialog.Close className="secondary-button">取消</Dialog.Close>
-        <button type="submit" className="primary-button">添加到画布</button>
+        <Button variant="ghost" type="button" onClick={onBack}>
+          返回节点库
+        </Button>
+        <Button onClick={onClose}>取消</Button>
+        <Button variant="primary" type="submit">
+          添加到画布
+        </Button>
       </div>
     </form>
-  </Dialog.Content>;
+  );
 
-  return <Dialog.Root open modal={!desktop} onOpenChange={(open) => { if (!open) onClose(); }}>
-    {desktop ? content : <Dialog.Portal><Dialog.Overlay className="drawer-backdrop" />{content}</Dialog.Portal>}
-  </Dialog.Root>;
+  const title = "配置" + presentation.title;
+  if (!desktop) return (
+    <Dialog
+      open
+      title={title}
+      closeLabel="关闭节点初始化"
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {content}
+    </Dialog>
+  );
+  return (
+    <Card
+      outlined
+      className="workflow-node-setup"
+      role="dialog"
+      aria-label={title}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <header>
+        <WorkflowNodeIcon icon={presentation.icon} />
+        <h2>{title}</h2>
+        <IconButton label="关闭节点初始化" onClick={onClose}>
+          <WorkflowUiIcon name="close" />
+        </IconButton>
+      </header>
+      {content}
+    </Card>
+  );
 }

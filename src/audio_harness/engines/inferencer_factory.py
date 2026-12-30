@@ -4,6 +4,7 @@ from audio_harness.configs.engine import EngineEndpoint
 from audio_harness.engines.models import EngineApi, EngineProtocol, EngineSnapshot
 from audio_harness.errors import EngineConfigurationInvalidError
 from audio_harness.inferencers.types import Inferencer
+from audio_harness.inferencers.asr.aha import AhaRealtimeAsrInferencer
 from audio_harness.inferencers.asr.grpc import UxSpeechAsrInferencer
 from audio_harness.inferencers.responses.http import ResponsesInferencer
 from audio_harness.inferencers.tts.grpc import QwenDuplexTtsInferencer
@@ -70,6 +71,11 @@ def create_inferencer(
             endpoint,
             max_message_bytes=max_message_bytes,
         )
+    if (
+        snapshot.protocol is EngineProtocol.WEBSOCKET
+        and snapshot.api is EngineApi.AHA_REALTIME_ASR
+    ):
+        return AhaRealtimeAsrInferencer(endpoint, max_message_bytes=max_message_bytes)
     if (
         snapshot.protocol is EngineProtocol.GRPC
         and snapshot.api is EngineApi.UX_SPEECH

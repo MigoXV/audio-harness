@@ -67,6 +67,62 @@ message ClientAhaAgentBackendQuestionResponseEventEventIdValue {
   }
 }
 
+message ClientAhaAudioOpus {
+  optional string type = 1;
+  optional int64 rate = 2;
+}
+
+message ClientAhaVadPostProcessing {
+  optional ClientAhaVadPostProcessingSmoothWindowSizeValue smooth_window_size = 1;
+  optional ClientAhaVadPostProcessingSpeechThresholdValue speech_threshold = 2;
+  optional ClientAhaVadPostProcessingPadStartFrameValue pad_start_frame = 3;
+  optional ClientAhaVadPostProcessingMinSpeechFrameValue min_speech_frame = 4;
+  optional ClientAhaVadPostProcessingMaxSpeechFrameValue max_speech_frame = 5;
+  optional ClientAhaVadPostProcessingMinSilenceFrameValue min_silence_frame = 6;
+}
+
+message ClientAhaVadPostProcessingMaxSpeechFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAhaVadPostProcessingMinSilenceFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAhaVadPostProcessingMinSpeechFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAhaVadPostProcessingPadStartFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAhaVadPostProcessingSmoothWindowSizeValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ClientAhaVadPostProcessingSpeechThresholdValue {
+  oneof kind {
+    double value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
 message ServerAhaAgentBackendApprovalEvent {
   optional string event_id = 1;
   optional string type = 2;
@@ -272,6 +328,11 @@ message ServerAhaAgentBackendTurnEventTurnValue {
     int64 value_1 = 1;
     google.protobuf.NullValue null = 2;
   }
+}
+
+message ServerAhaAudioOpus {
+  optional string type = 1;
+  optional int64 rate = 2;
 }
 
 message ServerAhaDiarizationClusterAssignment {
@@ -605,6 +666,57 @@ message ServerAhaVadPhysicalSpeechStoppedEvent {
 message ServerAhaVadPhysicalSpeechStoppedEventItemIdValue {
   oneof kind {
     string value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAhaVadPostProcessing {
+  optional ServerAhaVadPostProcessingSmoothWindowSizeValue smooth_window_size = 1;
+  optional ServerAhaVadPostProcessingSpeechThresholdValue speech_threshold = 2;
+  optional ServerAhaVadPostProcessingPadStartFrameValue pad_start_frame = 3;
+  optional ServerAhaVadPostProcessingMinSpeechFrameValue min_speech_frame = 4;
+  optional ServerAhaVadPostProcessingMaxSpeechFrameValue max_speech_frame = 5;
+  optional ServerAhaVadPostProcessingMinSilenceFrameValue min_silence_frame = 6;
+}
+
+message ServerAhaVadPostProcessingMaxSpeechFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAhaVadPostProcessingMinSilenceFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAhaVadPostProcessingMinSpeechFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAhaVadPostProcessingPadStartFrameValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAhaVadPostProcessingSmoothWindowSizeValue {
+  oneof kind {
+    int64 value_1 = 1;
+    google.protobuf.NullValue null = 2;
+  }
+}
+
+message ServerAhaVadPostProcessingSpeechThresholdValue {
+  oneof kind {
+    double value_1 = 1;
     google.protobuf.NullValue null = 2;
   }
 }

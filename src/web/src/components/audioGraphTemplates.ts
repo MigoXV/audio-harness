@@ -87,8 +87,8 @@ function interimAsr(document: AudioWorkflowDocument, primary: ReturnType<typeof 
       node.kind === "asr" && node.id === "interim-asr",
     );
   return existing
-    ? { ...existing, id: "interim-asr", config: { remove_punctuation: true, ...existing.config } }
-    : { ...primary, id: "interim-asr", config: { ...primary.config, remove_punctuation: true } };
+    ? { ...existing, id: "interim-asr", config: { remove_punctuation: true, ...existing.config, soft_prompt: null } }
+    : { ...primary, id: "interim-asr", config: { ...primary.config, remove_punctuation: true, soft_prompt: null } };
 }
 
 function speakerAsr(document: AudioWorkflowDocument, primary: ReturnType<typeof asr>) {
@@ -170,12 +170,13 @@ function audioEmbedding(document: AudioWorkflowDocument, vectorSpace?: VectorSpa
 function vectorSearch(document: AudioWorkflowDocument, vectorSpace?: VectorSpace) {
   const existing = outputNode(document, "vector_search", "vector_search")
     ?? existingNode(document, "vector_search", "vector-search");
-  if (existing) return { ...existing, id: "vector-search" };
+  if (existing) return { ...existing, id: "vector-search", config: { ...existing.config, execution: "search" as const } };
   return {
     id: "vector-search",
     kind: "vector_search" as const,
     engine_id: null,
     config: {
+      execution: "search" as const,
       collection_name: vectorSpace?.collection_name ?? "voiceprints",
       vector_name: vectorSpace?.vectors[0]?.name ?? "eres2netv2",
       top_k: 10,

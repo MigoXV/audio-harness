@@ -1,16 +1,104 @@
 # UI 与 Figma 同步说明
 
-界面采用 MANAS 的连续工作表面与任务层级，视觉遵循苍渊·白垣 v1.1。默认白垣，苍渊通过同一 Semantic 变量集合切换；两种主题共用结构和交互。白垣产品语义色以当前 Figma 为准：主背景 `#FCFBF8`，次级表面 `#F8F7F2`；品牌原始色板不变。
+## Web 控制台当前实现
 
-[设计导览](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=127-2) · [全局演示](https://www.figma.com/proto/qBnI3bpm5ULOfoy2ZZrJIC?page-id=88%3A11765&node-id=110-2&starting-point-node-id=110%3A2&scaling=scale-down) · [引擎管理演示](https://www.figma.com/proto/qBnI3bpm5ULOfoy2ZZrJIC?page-id=88%3A11765&node-id=110-2717&starting-point-node-id=110%3A2717&scaling=scale-down)
+`src/web` 锁定 `@eacsu/mina-ui@0.5.0-alpha.0`、`@eacsu/mina-audio@0.3.0-alpha.0` 和 `@eacsu/mina-charts@0.5.0-alpha.1`。`pnpm-workspace.yaml` 只对这三个版本放宽发布时间限制，升级后用 `pnpm install --frozen-lockfile` 验证锁文件。
 
-## 2026-11-03：语音工作流新版同步
+设计源引用 [Mina UI · Audio · Charts 组件库](https://www.figma.com/design/PVKEeGAfwroDF1QWawAwCr) 的已发布实例。公共按钮、输入框和卡片保留业务组件外层，以延续原型链接、主题和文字覆盖。Figma 使用示例数据，交互行为以应用和测试为准。
 
-本轮以用户提供的 [10 · 语音工作流](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11767) 中「主组件 · 当前正式画面」（428:12739）为准，覆盖列表、构建、接入、测试、历史五页。其他业务模块沿用原有设计源。
+- `main.tsx` 引入组件库样式。`WorkspaceTheme.tsx` 提供主题、浮层和通知，并同步页面配色及站点图标。主题偏好保存在 `audio-harness.theme`，默认白垣。右键主题按钮或聚焦后按 Shift+F10 可在跟随系统和手动选择之间切换。
+- 业务样式使用 `src/web/src/styles/av.tokens.json` 与 `theme.css.ts`。白垣主背景为 `#F8F7F2`，次级表面为 `#EEECE5`，苍渊主背景为 `#080A0D`。两种主题共享布局与草稿状态。
+- 固定选项通过 `ChoiceField` 组合 Mina 的 `Field` 和 `Select`，支持清空绑定和显示已失效的资源。模型与音色允许自由输入，保留基于 `Input` 的候选列表。多行编辑器通过 `Field` 关联标签、说明和校验错误。
+- 画布使用 React Flow 与 ELK。桌面端节点属性停靠在画布旁，配置节点时仍可平移和缩放画布。宽度不超过 1100 px 时，工具侧栏和节点属性分别使用 `Drawer` 和 `Inspector`。
+- 升级组件库后，在 `src/web` 运行 `pnpm lint`、`pnpm test` 和 `pnpm build`。检查弹窗内的下拉框，第一次按 Esc 应只收起选项，第二次按 Esc 才关闭弹窗并将焦点还给触发按钮。
 
-| 画面 | 白垣设计源 | 苍渊设计源 |
+## Figma 设计入口
+
+[Audio Harness · UI](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC) 按业务模块维护设计源和演示。下表列出正式页面，另有一页白垣布局对照草稿。
+
+| 页面 | 入口与内容 |
+| --- | --- |
+| [10 · 语音工作流](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11767) | `/audio-workflows` 列表，`/audio-workflows/:id` 概览，查询参数 `tab` 可选 `build`、`access`、`test`、`history` |
+| [20 · 语音智能体](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11768) | `/voice-agents` 列表，`/voice-agents/new` 创建及 `/voice-agents/:id/:stage` 各阶段 |
+| [30 · 推理引擎](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=19-62) | `/engines` 卡片目录，`/engines/:engineId` 详情及管理面板 |
+| [40 · 智能体后端](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11769) | `/agent-backends` 后端与连接配置 |
+| [50 · 向量检索](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=177-573) | `/vectors` 空间、登记、检索和音频样本 |
+| [60 · 接入与运行](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11770) | `/runtime` 运行状态和接入信息 |
+| [80 · 设计基础](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=19-61) | 双主题色板、字体、间距与控件对照 |
+| [81 · 公共组件](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=88-11766) | 通用控件、应用导航、业务面板和状态 |
+| [82 · 品牌标志](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=520-5514) | 项目标志与主题图标 |
+| [90 · 移动端](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=177-574) | 窄屏布局和移动端组件，部分预览位于各业务页 |
+| [99 · 分页与维护规则](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=0-1) | 按模块管理设计源和演示的约定 |
+
+## 2026-12-29 · 推理引擎卡片目录
+
+[同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2438423628857967252) · [引擎卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=691-25424) · [卡片操作](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=695-25070)
+
+| 主题 | 桌面 | 窄屏 |
+| --- | --- | --- |
+| 白垣 | [桌面卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-1370) | [窄屏卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=543-9620) |
+| 苍渊 | [桌面卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-8558) | [窄屏卡片](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-12810) |
+
+- 引擎目录沿用 Mina UI `ResourceCard` 的 332 × 196 比例。页签与卡片共用七类能力图标，正文显示能力、协议和地址，底部显示探测状态与延迟。停用或检测中隐藏旧延迟。
+- 搜索、分类、状态和排序作用于整个目录。按 `CardGrid` 的实际列数及可容纳的完整排数分页。从详情返回保留筛选、页码和焦点。
+- 点击卡片进入详情。右键或「⋯」可编辑、复检、查看引用、启停和删除。Figma 展示菜单和引用跳转，写入行为在 Web 控制台验证。
+
+## 2026-12-29 · ASR 软提示词
+
+[同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2438407055111674843) · [引擎详情与操作](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=683-24952) · [ASR 高级设置](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=332-10009)
+
+- 仅在 ASR 引擎详情提供软提示词目录。桌面和窄屏共用 Mina 的 `ResourceCard`、`SearchInput`、`Dropdown` 与 `ContextMenu`。卡片展示 ID、描述、加载状态和虚拟令牌数。详情可查看完整说明和已知引用。
+- 上传和替换使用同一表单。替换时锁定 ID。删除弹窗展示调用影响及草稿、活动版本和智能体固定版本的引用，用户确认后才卸载。
+- 主转写和说话人转写的默认值使用 `Select` 独立选择。测试使用已发布的工作流修订，智能体使用其固定版本。在线转写不展示这个选项。UxSpeech 可在编辑配置时关联管理地址。
+
+## 2026-12-27 · 语音工作流与智能体卡片
+
+[改版前版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2433102928864543605) · [卡片版](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2433091522525044185) · [公共资源卡片与筛选栏](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=657-10816)
+
+| 资源 | 桌面白垣 / 苍渊 | 窄屏白垣 / 苍渊 | 点击后进入 |
+| --- | --- | --- | --- |
+| 语音工作流 | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-2) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-2578) | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16536) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16720) | 概览页，活动版本优先，未发布时显示草稿 |
+| 语音智能体 | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-314) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=187-5024) | [白垣](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=659-18799) / [苍渊](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=659-18920) | 构建页，显示当前草稿 |
+
+- 两页使用 Mina UI 的 `ResourceCard` 和 `CardGrid`。宽高比沿用 Mina 设计组件的 332 × 196。网格按可用宽度排成一至四列，多列间距 16 px，单列 12 px。名称最多两行，发布状态与更新时间分列卡片底部。页面宽度不超过 380 px 时搜索和排序分行。卡片仅显示名称、描述、发布状态和更新时间。未填写描述时留空。
+- `SearchInput` 在本地匹配名称、Slug 和描述，默认按最近更新排序，可切换到名称升序。搜索无结果时可以清空条件。智能体首次创建引导只在资源列表为空时出现。
+- 列表不再请求 `include_summary=true`。工作流拓扑与智能体绑定信息在详情页查看。
+- 点击卡片进入工作流概览或智能体构建页。右键和 Shift+F10 打开 `ContextMenu`，右上角的更多操作使用 `Dropdown`，两者共用删除逻辑。Figma 的卡片链接到同主题示例详情，更多操作展示菜单，点击删除仅收起原型浮层。
+
+## 历史记录 · 2026-12-27 推理引擎列表
+
+[同步版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2437725679496428329) · [桌面列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=20-1370) · [窄屏列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-12810)
+
+- 能力筛选使用 Mina UI 的 `ViewSwitcher`，七类能力与列表行共用图标。空间不足时筛选项分行展示。
+- 列表按视口内可容纳的完整行数分页。页脚用 Mina 的 `Button` 和 `Select` 提供上一页、直接跳页和下一页。仅一页时隐藏翻页控件。
+- 搜索、筛选与排序作用于完整引擎目录，变更时回到首页。从详情返回保留原页和筛选条件。Figma 展示第一页，实际每页数量随可用高度调整。
+
+## 2026-12-27 · 引擎、音频与运行面板
+
+- [引擎登记](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=546-14841) 支持 UxSpeech gRPC 和 AHA Realtime WebSocket。[ASR 高级设置](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=332-10009) 可指定节点默认软提示词名称。编排页仅在需要向量空间的配置中读取相关资源。
+- [工作流测试](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=428-15352) 和 [智能体测试](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6859) 使用 `Select` 与 `EventLog`。开启 AHA v1 后可继承、指定或清除软提示词，见[会话软提示词](realtime-api/aha-v1.md#会话软提示词)。
+- [向量空间音频样本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=367-6959) 引用 Mina Audio 的 `AudioPlayer` 与 `AudioPreview`。[运行容量表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=428-23493) 引用 Mina Charts 的 `ColumnTable`。
+
+## 2026-12-15 · Mina UI 同步
+
+[同步前版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2429043730026990472) · [同步后版本](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?version-id=2433085534251532767)
+
+- [公共控件](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=125-330) 保留现有组件 ID，更新主次按钮、输入框、选择框、图标按钮和主题切换共 39 个变体。白垣的主背景和次级表面继续引用原色 `paleStone` 和 `ivory`。13 个语义色已映射至组件库的 CSS 变量。选择框使用新增的 `color/inputBorder` 和 `color/inputBorderFocus`，各自引用两套主题的原色。
+- [应用导航](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=103-370) 的 12 个变体沿用原有入口。桌面链接间距为 24 px，宽度不超过 900 px 时由当前入口打开导航抽屉。白垣显示太阳，苍渊显示月亮。跟随系统的状态及键盘切换可在应用中验证。
+- [新建工作流](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=101-5953) 使用 560 px 弹窗，模板引用 Select 主组件。白垣和苍渊的创建动作已对齐到新按钮位置。[窄屏列表](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=545-16536) 将标题和新建操作放在同一行，列表保留名称、Slug 和更多操作。
+- [工作流](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=623-8123) 和 [语音智能体](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=623-12253) 的放弃更改提示同步到 420 px 的 ConfirmDialog。两处都保留了继续编辑和确认放弃的原型动作。
+- 其他业务画面通过公共实例继承本次更新。图节点、音频控件、业务数据和独立草稿沿用各自的设计源。
+
+前端检查通过 `pnpm lint`、`pnpm build` 和 18 个测试文件中的 240 项测试。Chromium 使用模拟 API 检查了 18 个路由在 390、768、1280、1440 px 下的双主题布局，并检查了弹窗焦点、嵌套选择框和画布缩放。真实麦克风和推理会话未覆盖。
+
+## 语音工作流设计源
+
+[当前正式画面](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=428-12739) 包含列表、概览、构建、接入、测试和历史。以下编号用于在设计文件中定位主组件及对应预览。
+
+| 画面 | 白垣设计源 | 苍渊设计源或实例 |
 | --- | --- | --- |
 | 列表 | 428:16450 | 428:16608 |
+| 概览 | 563:5965 | 563:7756 |
 | 构建 | 428:12995 | 428:14431 |
 | 接入 | 428:15773 | 428:15959 |
 | 测试 | 428:15352 | 428:15570 |
@@ -23,58 +111,18 @@
 - 接入页改为连续的发布与端点列表；测试页集中呈现转写、运行诊断和协议事件。未发布、保存失败、版本冲突及真实测试错误继续使用已有恢复路径。
 - 历史页展示真实版本、引擎快照和发布时间。当前历史接口没有原始草稿修订字段，不能将发布版本号当作草稿修订号；缺失发布时间显示「—」。恢复为草稿前需要保存当前修改。
 
-验证：189 项前端测试、TypeScript、lint 与生产构建通过。浏览器使用模拟 API 检查五页双主题及 390 / 768 / 1280px 布局，截图和检查结果位于 `tmp-workspace/ui/2026-11-03/`。本轮未执行真实麦克风和推理引擎音频会话。
-
-以下表格保留其他业务模块的原有索引；工作流页面应优先使用上方新版设计源。
-
-## 文件分页与设计源
-
-当前文件按以下九页组织。旧整屏原型和无引用重复组件已清理，不再保留「现状／改版／双主题副本」分页。
-
-| 页面 | 内容 |
-| --- | --- |
-| [00 · 导览](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=127-2) | 页面索引、四个演示入口和维护规则 |
-| [01 · 全局演示](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-2) | 跨业务流程；主画面及浮层均引用共享设计源 |
-| [02 · 设计基础](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=126-2) | 锁定色板、字体、间距与三组双主题对照 |
-| [03 · 组件库](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=125-155) | 通用控件、导航、图节点、业务面板与状态 |
-| [10 · 语音工作流](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-5071) | 列表、构建、接入、测试、历史及响应式补充 |
-| [20 · 语音智能体](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6174) | 列表、创建、构建、接入、测试、历史及响应式补充 |
-| [30 · 推理引擎](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-4800) | 引擎列表、管理面板、诊断状态与窄屏布局 |
-| [40 · 资源管理](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-7157) | 后端智能体与向量检索 |
-| [50 · 接入与运行](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-7432) | 运行入口和接入信息 |
-
-业务页按主流程设计源、面板、状态、响应式补充和本业务演示分区。十五个主画面各有一个组件设计源；业务预览和全局演示均使用实例。演示目的地为同页顶层 Frame，浮层只包含遮罩及共享面板实例，不复制整屏背景。
-
-| 画面 | 示例路由 | 设计源 | 全局演示画面 |
-| --- | --- | --- | --- |
-| 语音工作流 / 列表 | `/audio-workflows` | [98:5071](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-5071) | [110:2](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-2) |
-| 语音工作流 / 构建 | `/audio-workflows/wf-1/build` | [98:5200](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-5200) | [110:137](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-137) |
-| 语音工作流 / 接入 | `/audio-workflows/wf-1/access` | [98:5694](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-5694) | [110:883](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-883) |
-| 语音工作流 / 测试 | `/audio-workflows/wf-1/test` | [98:5873](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-5873) | [110:1076](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-1076) |
-| 语音工作流 / 历史 | `/audio-workflows/wf-1/history` | [98:6055](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6055) | [110:1282](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-1282) |
-| 语音智能体 / 列表 | `/voice-agents` | [98:6174](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6174) | [110:1426](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-1426) |
-| 语音智能体 / 创建 | `/voice-agents/new` | [98:6270](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6270) | [110:1555](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-1555) |
-| 语音智能体 / 构建 | `/voice-agents/agent-1/build` | [98:6355](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6355) | [110:1664](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-1664) |
-| 语音智能体 / 接入 | `/voice-agents/agent-1/access` | [98:6689](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6689) | [110:2185](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-2185) |
-| 语音智能体 / 测试 | `/voice-agents/agent-1/test` | [98:6859](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-6859) | [110:2370](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-2370) |
-| 语音智能体 / 历史 | `/voice-agents/agent-1/history` | [98:7041](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-7041) | [110:2576](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-2576) |
-| 推理引擎 / 列表 | `/engines` | [98:4800](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-4800) | [110:2717](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-2717) |
-| 资源管理 / 后端智能体 | `/agent-backends` | [98:7157](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-7157) | [110:3040](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-3040) |
-| 资源管理 / 向量检索 | `/vectors` | [98:7256](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-7256) | [110:3156](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-3156) |
-| 接入与运行 / 概览 | `/runtime` | [98:7432](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=98-7432) | [110:3370](https://www.figma.com/design/qBnI3bpm5ULOfoy2ZZrJIC?node-id=110-3370) |
-
-`wf-1`、`agent-1` 和引擎记录均为示例数据，实际页面使用服务返回的资源。全局演示保留全站浏览、工作流操作、智能体操作、引擎管理四个入口。
-
 ## 变量、组件与维护方式
 
-- 颜色真源为 `src/web/src/styles/av.tokens.json`，`theme.css.ts` 负责映射既有语义角色。Figma Semantic 集合为 `VariableCollectionId:19:82`，白垣模式 `19:9`、苍渊模式 `19:10`；仅设计基础页的主题对照实例显式指定模式。
-- 正文 14 px，常规／紧凑控件 40／32 px，圆角 6／8 px，间距按 8 px 基准组织。字体为 Inter、Noto Sans SC、Cousine。白垣主按钮为墨骨／石素，苍渊为初光／深渊。
+- Figma Semantic 集合为 `VariableCollectionId:19:82`，白垣模式为 `19:9`，苍渊模式为 `19:10`。双主题预览沿用各自的显式模式，公共控件通过语义变量继承主题。
+- 正文 14 px，常规／紧凑控件高 40／32 px，控件、卡片和弹窗的圆角分别为 6、8 和 12 px，间距按 8 px 基准组织。字体为 Inter、Noto Sans SC、Cousine。白垣主按钮为墨骨／石素，苍渊为初光／深渊。
 - 组件库统一维护 Primary `19:134`、Secondary `19:151`、Input `19:172`、Status `19:175`、AppHeader `103:370`、DirectLink `49:10321`、QuickView `52:14403`、Editor `104:167`、Details `104:207`、Catalog `104:198`，并保留图节点与业务状态组件。
 - 业务布局修改对应业务页的设计源，复用控件修改组件库，主题修改变量。演示实例只承载示例数据及必要的原型连接；不得以解绑实例、复制整屏或新增版本页代替同步。
-- 每次变更先确认受影响节点，再按业务区域读取和修改；保留已有节点 ID。检查业务预览、全局演示和窄屏布局，核对组件引用、同页跳转、画布重叠及长文本。
+- 每次变更先确认受影响节点，再按业务区域读取和修改；保留已有节点 ID。检查业务预览、浮层和窄屏布局，核对组件引用、同页跳转、画布重叠及长文本。
 - 所有画面由可编辑文字、自动布局、组件实例与矢量组成，不使用整页截图铺底。Figma 原型演示代表性流程，保存与请求结果为示例；实际生命周期以应用接口和测试为准。本项目没有自动将代码推送到 Figma 的同步服务。
 
-## 推理引擎列表与诊断
+## 历史记录 · 推理引擎列表与诊断
+
+以下保留 2026-10-01 的布局和验证数据。文件重新分页后，原型节点编号和密度记录仅供追溯。当前入口见上方的 Figma 设计入口。
 
 ### 密度与操作
 
@@ -118,4 +166,4 @@
 - 新增混合状态筛选回归测试；引擎页 37 项测试通过。`pnpm --dir src/web test` 全量 16 个文件、172 项测试通过；`pnpm --dir src/web lint` 和 `pnpm --dir src/web build` 通过。构建保留既有 ELK 异步包超过 500 kB 的提示。
 - Figma 核对桌面、窄屏、苍渊异常筛选和 ASR-8 诊断面板截图；受影响业务页及全局演示均无重叠、分区越界、失效引用或无效跳转；全局演示的 15 个主画面全部可达，保留 4 个流程入口。
 
-旧迁移、顶部导航和快捷查看的历史验证记录保存在 Git 历史中；这里的节点表仅列当前有效设计源与入口。
+旧迁移、顶部导航和快捷查看的历史验证记录保存在 Git 历史中。

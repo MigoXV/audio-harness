@@ -13,14 +13,15 @@ from audio_harness.agent_backends.models import AgentBackendSnapshot
 from audio_harness.engines.models import EngineAssetData, EngineSnapshot
 from audio_harness.database.mappers import asset_data
 from audio_harness.database.models import (
-    EngineAsset,
     AgentBackendAsset,
+    AudioWorkflow,
+    EngineAsset,
     VoiceAgentActivation,
     VoiceAgentProfile,
     VoiceAgentRevision,
     utc_now,
 )
-from audio_harness.voice_agents.models import VoiceAgentDefinition
+from audio_harness.voice_agents.models import VoiceAgentBindings, VoiceAgentDefinition
 
 
 class VoiceAgentRepositoryError(Exception):
@@ -79,23 +80,53 @@ class VoiceAgentRepository:
             models = (await session.execute(select(EngineAsset))).scalars().all()
         return {model.id: asset_data(model) for model in models}
 
+    @staticmethod
+    def _list_query():
+        return (
+            select(VoiceAgentProfile, VoiceAgentRevision.revision)
+            .outerjoin(
+                VoiceAgentActivation,
+                VoiceAgentActivation.voice_agent_id == VoiceAgentProfile.id,
+            )
+            .outerjoin(
+                VoiceAgentRevision,
+                VoiceAgentRevision.id == VoiceAgentActivation.active_revision_id,
+            )
+            .order_by(VoiceAgentProfile.created_at, VoiceAgentProfile.id)
+        )
+
     async def list(self) -> tuple[VoiceAgentSummary, ...]:
         async with self._session_factory() as session:
-            rows = (
-                await session.execute(
-                    select(VoiceAgentProfile, VoiceAgentRevision.revision)
-                    .outerjoin(
-                        VoiceAgentActivation,
-                        VoiceAgentActivation.voice_agent_id == VoiceAgentProfile.id,
-                    )
-                    .outerjoin(
-                        VoiceAgentRevision,
-                        VoiceAgentRevision.id == VoiceAgentActivation.active_revision_id,
-                    )
-                    .order_by(VoiceAgentProfile.created_at, VoiceAgentProfile.id)
-                )
-            ).all()
+            rows = (await session.execute(self._list_query())).all()
         return tuple(self._summary(profile, active) for profile, active in rows)
+
+    async def list_with_bindings(
+        self,
+    ) -> tuple[tuple[VoiceAgentSummary, VoiceAgentBindings], ...]:
+        # 构建页编辑草稿，列表也只解析草稿绑定。两次关联仅查询可展示的名称。
+        definition = VoiceAgentProfile.draft_definition
+        query = (
+            self._list_query()
+            .add_columns(AudioWorkflow.name, EngineAsset.name)
+            .outerjoin(AudioWorkflow, AudioWorkflow.id == definition["audio_workflow_id"].as_string())
+            .outerjoin(EngineAsset, EngineAsset.id == definition["tts_engine_id"].as_string())
+        )
+        async with self._session_factory() as session:
+            rows = (await session.execute(query)).all()
+        return tuple(
+            (
+                self._summary(profile, active),
+                VoiceAgentBindings(
+                    workflow_name=workflow_name,
+                    responses_model=(
+                        profile.draft_definition.get("responses", {}).get("model")
+                        if profile.draft_definition.get("responses_engine_id") else None
+                    ),
+                    tts_engine_name=tts_name,
+                ),
+            )
+            for profile, active, workflow_name, tts_name in rows
+        )
 
     async def get_summary(self, profile_id: str) -> VoiceAgentSummary:
         async with self._session_factory() as session:

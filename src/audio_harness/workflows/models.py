@@ -127,8 +127,12 @@ class SemanticVadNode(StrictModel):
     failure_policy: FailurePolicy = FailurePolicy.FAIL_OPEN
 
 
+SOFT_PROMPT_PATTERN = r"^[^\s<>]+$"
+
+
 class AsrNodeConfig(StrictModel):
     remove_punctuation: bool = False
+    soft_prompt: str | None = Field(default=None, pattern=SOFT_PROMPT_PATTERN)
 
 
 class AsrNode(StrictModel):
@@ -280,6 +284,7 @@ class SpeakerClusteringNode(SpeakerExecutionNode):
 
 
 class VectorSearchNodeConfig(StrictModel):
+    execution: Literal["search", "dummy"] = "search"
     collection_name: str = Field(min_length=1, max_length=255)
     vector_name: str = Field(min_length=1, max_length=100)
     top_k: int = Field(default=10, ge=1, le=100)
@@ -373,6 +378,13 @@ class AudioWorkflowDocument(StrictModel):
     outputs: list[NamedOutputBinding]
     layout: dict[str, NodePosition] = Field(default_factory=dict)
 
+    @property
+    def formal_asr_ids(self) -> set[str]:
+        return {
+            binding.source.node_id for binding in self.outputs
+            if binding.name in {"primary_transcript", "speaker_transcript"}
+        }
+
     @model_validator(mode="after")
     def migrate_detection_audio_port(self) -> "AudioWorkflowDocument":
         """把旧版降噪到 VAD 的 audio 连线归一化到专用检测端口。"""
@@ -455,3 +467,36 @@ def default_audio_workflow() -> AudioWorkflowDocument:
             "asr": NodePosition(x=520, y=120),
         },
     )
+
+
+class TopologyNode(StrictModel):
+    id: str
+    kind: str
+
+
+class TopologyEdge(StrictModel):
+    source: str
+    target: str
+
+
+class WorkflowTopology(StrictModel):
+    """列表只需要节点类型和连接，边界节点使用保留的 $input 和 $output。"""
+
+    nodes: list[TopologyNode]
+    edges: list[TopologyEdge]
+
+    @classmethod
+    def from_document(cls, document: AudioWorkflowDocument) -> "WorkflowTopology":
+        return cls(
+            nodes=[TopologyNode(id=node.id, kind=node.kind) for node in document.nodes],
+            edges=[
+                TopologyEdge(
+                    source=edge.source.node_id if edge.source.kind == "node" else "$input",
+                    target=edge.target.node_id,
+                )
+                for edge in document.edges
+            ] + [
+                TopologyEdge(source=output.source.node_id, target="$output")
+                for output in document.outputs
+            ],
+        )

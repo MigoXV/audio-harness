@@ -1,3 +1,5 @@
+import { WorkspaceTheme } from "../components/WorkspaceTheme";
+import { choose } from "../test/select";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -119,14 +121,56 @@ describe("VectorWorkspacePage", () => {
     FakeMediaRecorder.latest = null;
   });
 
+  it("requires the collection name and keeps it available after a failed deletion", async () => {
+    const { api } = fakeApi();
+    api.destroyVectorSpace = vi.fn().mockRejectedValueOnce(new Error("集合正在使用")).mockResolvedValueOnce(undefined);
+    render(<WorkspaceTheme><VectorWorkspacePage api={api} refreshVersion={0} /></WorkspaceTheme>);
+    fireEvent.click(await screen.findByRole("button", { name: "删除 Collection" }));
+    const name = screen.getByLabelText("Collection 名称");
+    const remove = screen.getByRole("button", { name: "确认删除" });
+    fireEvent.change(name, { target: { value: "other" } });
+    expect(remove).toBeDisabled();
+    fireEvent.change(name, { target: { value: "voiceprints" } });
+    fireEvent.click(remove);
+    expect(await screen.findByRole("alert")).toHaveTextContent("集合正在使用");
+    expect(name).toHaveValue("voiceprints");
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.destroyVectorSpace).toHaveBeenLastCalledWith("voiceprints", "voiceprints");
+  });
+
+  it("validates payloads and lets the user cancel a point deletion", async () => {
+    const { api } = fakeApi();
+    api.scrollVectorPoints = vi.fn().mockResolvedValue({ items: [{ point_id: "example", payload: { before: true } }] });
+    api.replaceVectorPayload = vi.fn().mockResolvedValue(undefined);
+    api.deleteVectorPoint = vi.fn().mockResolvedValue(undefined);
+    render(<WorkspaceTheme><VectorWorkspacePage api={api} refreshVersion={0} /></WorkspaceTheme>);
+    fireEvent.click(await screen.findByRole("button", { name: "记录" }));
+    fireEvent.click(screen.getByRole("button", { name: "查询记录" }));
+    fireEvent.click(await screen.findByRole("button", { name: "编辑 payload" }));
+    const input = screen.getByLabelText("Point payload JSON");
+    fireEvent.change(input, { target: { value: "[]" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("请输入 JSON 对象");
+    expect(api.replaceVectorPayload).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: JSON.stringify({ updated: true }) } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.replaceVectorPayload).toHaveBeenCalledWith("voiceprints", "example", { updated: true });
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("example");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(api.deleteVectorPoint).not.toHaveBeenCalled();
+  });
+
   it("automatically processes VAD audio and uploads the exact result to speaker search", async () => {
     const { api, previewVectorSearchVad, searchVectorAudio } = fakeApi();
-    const { container } = render(<VectorWorkspacePage api={api} refreshVersion={0} />);
+    const { container } = render(<WorkspaceTheme><VectorWorkspacePage api={api} refreshVersion={0} /></WorkspaceTheme>);
     fireEvent.click(await screen.findByRole("button", { name: "人物搜索" }));
 
-    expect(screen.getByLabelText("VAD 预处理")).toHaveValue("vad-1");
+    expect(screen.getByLabelText("VAD 预处理")).toHaveTextContent("VAD-1");
     const source = new File(["original"], "source.wav", { type: "audio/wav" });
-    const dropzone = screen.getByText("拖放音频到这里").closest("label");
+    const dropzone = screen.getByText("拖放音频到这里").closest(".vector-audio-dropzone");
     fireEvent.drop(dropzone!, { dataTransfer: { files: [source] } });
     expect(screen.getByRole("button", { name: "执行人物搜索" })).toBeDisabled();
 
@@ -149,7 +193,7 @@ describe("VectorWorkspacePage", () => {
     expect(screen.queryByText("payload-secret")).not.toBeInTheDocument();
     expect(container.querySelector(".vector-speaker-result pre")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("VAD 预处理"), { target: { value: "" } });
+    choose(screen.getByLabelText("VAD 预处理"), "不使用 VAD");
     fireEvent.click(screen.getByRole("button", { name: "执行人物搜索" }));
     await waitFor(() => expect(searchVectorAudio).toHaveBeenCalledTimes(2));
     const originalSearchForm = searchVectorAudio.mock.calls[1][1] as FormData;
@@ -158,10 +202,10 @@ describe("VectorWorkspacePage", () => {
 
   it("automatically uses the VAD result for registration too", async () => {
     const { api, previewVectorSearchVad, registerVectorAudio } = fakeApi();
-    render(<VectorWorkspacePage api={api} refreshVersion={0} />);
+    render(<WorkspaceTheme><VectorWorkspacePage api={api} refreshVersion={0} /></WorkspaceTheme>);
     const source = new File(["original"], "source.wav", { type: "audio/wav" });
     const dropzone = await screen.findByText("拖放音频到这里");
-    fireEvent.drop(dropzone.closest("label")!, { dataTransfer: { files: [source] } });
+    fireEvent.drop(dropzone.closest(".vector-audio-dropzone")!, { dataTransfer: { files: [source] } });
     await waitFor(() => expect(previewVectorSearchVad).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/00:01 · 登记将使用此音频/)).toBeVisible();
     fireEvent.change(screen.getByLabelText("Speaker ID"), { target: { value: "speaker-1" } });
@@ -187,7 +231,7 @@ describe("VectorWorkspacePage", () => {
       value: FakeMediaRecorder,
     });
     const { api } = fakeApi();
-    render(<VectorWorkspacePage api={api} refreshVersion={0} />);
+    render(<WorkspaceTheme><VectorWorkspacePage api={api} refreshVersion={0} /></WorkspaceTheme>);
     const sourceTab = await screen.findByRole("button", { name: "现场录音" });
     fireEvent.click(sourceTab);
     expect(screen.queryByText("拖放音频到这里")).not.toBeInTheDocument();

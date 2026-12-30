@@ -4,7 +4,7 @@ Audio Harness 是一个面向实时语音推理的异步编排服务。它把推
 
 当前版本采用全新的数据库基线，不兼容旧版 Pipeline、Stage Workflow 或历史业务数据。
 
-Web UI 采用 MANAS 工作空间布局与苍渊·白垣双主题，默认白垣。导航、页面原型、共享变量和代码入口见 [UI 与 Figma 同步说明](docs/ui-figma-sync.md)。
+Web 控制台使用 `@eacsu/mina-ui`，默认采用白垣浅色主题。点击顶栏主题按钮可切换到苍渊深色主题，右键或按 Shift+F10 可跟随系统。组件、共享变量和原型入口见 [UI 与 Figma 同步说明](docs/ui-figma-sync.md)。
 
 ## 核心设计
 
@@ -40,7 +40,7 @@ Realtime / WebRTC / aha-grpc 数据面 ───────────┘
 | Streaming Denoise | `pcm_chunk` | `vad_audio_chunk`（仅物理 VAD） | `ux_denoise` |
 | Physical VAD | `audio: pcm_chunk` 或 `detection_audio: vad_audio_chunk`（互斥） | `audio_segment`、`speech_started`、`speech_stopped` | `ux_vad` |
 | Semantic VAD | `audio_segment` | `audio_segment`、`speech_stopped`、`transcription` | `ux_vad` |
-| ASR | `audio_segment` | `transcription` | `ux_speech` |
+| ASR | `audio_segment` | `transcription` | `ux_speech` 或 `aha_realtime_asr` |
 | Speaker Diarization | `audio_segment` | `diarization_segment`、`diarization_local_result` | `ux_speaker_diarization` |
 | Streaming Speaker Diarization | `pcm_chunk` ＋ `audio_segment`（均必需） | `diarization_segment`、`diarization_local_result`、`diarization_cluster_result` | `ux_speaker_diarization_duplex` |
 | Speaker Clustering | `diarization_segment` | `diarization_cluster_result` | `engine_feature` |
@@ -121,6 +121,8 @@ VAD 带有一组偏敏感的初始参数，但所有参数和引擎绑定都可�
 要求合并组内任意两人都不低于低阈值（默认 `0.50`），避免链式相似导致误合并。
 后处理只重映射输出快照，不修改流式 HDBSCAN 的内部标签；设为 `null` 可关闭。默认
 `fail_open` 下后处理失败会保留当前原始聚类快照，`fail_pipeline` 则沿用节点失败策略。
+
+ASR 引擎可选 UxSpeech gRPC 或 AHA Realtime WebSocket。后者的地址示例为 `ws://127.0.0.1:50052`，端口对应 Qwen ASR 的 HTTP 服务。可在[引擎详情](docs/control-plane/engines.md#asr-软提示词)中上传、替换和卸载软提示词。主转写和说话人转写须绑定同一引擎 ID，可各选一个默认值。在线转写不使用软提示词。测试页启用 AHA 扩展后，可选择跟随节点、指定名称或清除。调用方见[会话软提示词](docs/realtime-api/aha-v1.md#会话软提示词)。
 
 ASR 节点可以独立开启“移除转写标点”，在节点输出进入工作流出口前删除中英文及
 其他语言的 Unicode 标点，同时保留原有空白、符号和 emoji。该选项默认关闭；两个
@@ -215,7 +217,7 @@ Python 符号统一从定义模块导入，例如
 
 ## 数据库策略
 
-数据库只支持 `sqlite+aiosqlite`。当前 Alembic head 为 `0006_agent_backends`。
+数据库只支持 `sqlite+aiosqlite`。当前 Alembic head 为 `0007_remove_realtime_routes`。
 
 启动命令只接受：
 
@@ -308,16 +310,16 @@ Qdrant 是 Collection、Named Vector、Point 和 payload 的唯一事实来源�
 完整字段、curl 示例和 `x_aha.vector.*` 事件分别见[向量检索接口](docs/control-plane/vectors.md)
 与 [AHA v1 协议](docs/realtime-api/aha-v1.md)。
 
-推理引擎页面支持在列表行中直接编辑连接配置或复检，点击名称查看健康诊断与工作流/智能体引用。Responses 模型目录与 Qwen TTS 音色目录在详情中按需读取；停用、删除前会检查引用。保存与复检分别反馈结果，复检失败会保留已保存的配置。
+推理引擎以卡片展示名称、能力图标、协议、地址、检查状态和探测延迟。卡片按视口可容纳的完整行数分页。点击卡片查看诊断和引用，右键或点击「⋯」可编辑、复检、查看引用、启停或删除。Responses 模型目录、Qwen TTS 音色目录和 ASR 软提示词目录在详情中按需读取。保存与复检分别反馈结果，复检失败会保留已保存的配置。
 
 控制台按语音工作流、语音智能体、Agent Backends、推理引擎和接入运行等任务域组织。首次启动后的推荐顺序：
 
 1. 在“推理引擎”中注册 VAD 与 ASR 引擎，并完成连通性校验。
 2. 打开默认语音工作流，在 DAG 画布绑定节点引擎、连线和命名出口。
-3. 校验并发布语音工作流，再在“接入”页显式创建 Realtime model。
+3. 校验并发布语音工作流，在“接入”页查看 Realtime model 和连接地址。
 4. 如需 DSH 委派，先在“Agent Backends”注册远端服务并完成能力探测。
 5. 创建语音智能体空白草稿，在固定拓扑画布中配置语音工作流、Responses、TTS 和可选 Agent Backend。该画布用于表达与配置当前运行关系，暂不提供节点增删或连线编排。
-6. 发布语音智能体后显式创建公开 Realtime Route，再进入“测试”页发起连接。
+6. 发布语音智能体后，进入“测试”页发起连接。
 
 发布会生成不可变活动版本，并自动以资源 Slug 提供 Realtime model，无需额外创建或配置公开路由。接入页展示 model 与 WSS / WebRTC 地址；测试页在发布后直接使用该 Slug，可选择协议并开始麦克风测试。尚未发布时，测试页会引导前往接入页完成发布。
 

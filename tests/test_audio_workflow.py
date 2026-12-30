@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import numpy as np
@@ -52,6 +53,8 @@ from audio_harness.workflows.models import (
 from audio_harness.workflows.compiler import (
     AudioGraphValidationError,
     compile_audio_graph,
+    compiled_audio_graph_document,
+    restore_audio_graph,
     speech_started_physical_vad,
 )
 from audio_harness.workflows.runtime import (
@@ -408,6 +411,26 @@ def test_compiler_builds_typed_plan(assets: dict[str, EngineAssetData]) -> None:
     ]
 
 
+def test_aha_asr_is_validated_compiled_and_restored(assets: dict[str, EngineAssetData]) -> None:
+    from audio_harness.engines.catalog import EngineCatalog, EngineShapeError
+
+    engine = replace(
+        assets["asr-engine"], api=EngineApi.AHA_REALTIME_ASR,
+        protocol=EngineProtocol.WEBSOCKET, target="wss://asr.example/v1/realtime",
+    )
+    EngineCatalog._validate_asset_shape(engine)
+    for bad in ("localhost:50051", "ws://user:pass@host", "http://host", "ws://host:bad"):
+        with pytest.raises(EngineShapeError):
+            EngineCatalog._validate_asset_shape(replace(engine, target=bad))
+    with pytest.raises(EngineShapeError):
+        EngineCatalog._validate_asset_shape(replace(engine, protocol=EngineProtocol.GRPC))
+    assets["asr-engine"] = engine
+    plan = compile_audio_graph(_definition(), assets=assets)
+    restored = restore_audio_graph(plan.definition, compiled_audio_graph_document(plan))
+    assert restored.nodes["asr"].engine_snapshot == engine.snapshot()
+    assert restored.nodes["asr"].spec.accepted_apis == (EngineApi.UX_SPEECH, EngineApi.AHA_REALTIME_ASR)
+
+
 def test_compiler_rejects_cycle(assets: dict[str, EngineAssetData]) -> None:
     definition = _definition()
     raw = definition.model_dump(mode="json")
@@ -469,8 +492,8 @@ def test_runtime_allows_nodes_to_share_one_stateless_inferencer(
         asr_semaphore=asyncio.Semaphore(1),
     )
 
-    assert runtime._inferencers["physical"] is shared_vad
-    assert runtime._inferencers["semantic"] is shared_vad
+    assert runtime._vad_inferencers["physical"] is shared_vad
+    assert runtime._vad_inferencers["semantic"] is shared_vad
 
 
 class _Vad(VadInferencer):
@@ -510,6 +533,7 @@ class _Asr(AsrInferencer):
     def __init__(self, transcript: str = "结果") -> None:
         self.calls: list[tuple[bytes, int, int, bool]] = []
         self.transcript = transcript
+        self.prompts = []
 
     async def transcribe(
         self,
@@ -521,6 +545,7 @@ class _Asr(AsrInferencer):
         options: AsrInferencer.Options,
     ) -> AsyncIterator[AsrInferencer.Result]:
         self.calls.append((audio, start_sample, end_sample, turn_completed))
+        self.prompts.append(options.soft_prompt)
         yield AsrInferencer.Result(
             transcript=self.transcript,
             is_final=True,
@@ -958,6 +983,55 @@ async def test_vector_search_result_reaches_named_output_without_breaking_asr(
         assert vector_output.payload.error_code == "vector_search_failed"
         assert vector_output.payload.error_message == "qdrant unavailable"
         assert vector_output.payload.groups == ()
+
+
+@pytest.mark.asyncio
+async def test_dummy_vector_search_uses_segment_timing_without_an_embedding_engine(
+    assets: dict[str, EngineAssetData],
+) -> None:
+    definition = _definition()
+    definition.nodes.append(VectorSearchNode(
+        id="vector-search",
+        config=VectorSearchNodeConfig(
+            execution="dummy", collection_name="voiceprints", vector_name="eres2netv2",
+        ),
+    ))
+    definition.edges.append(AudioEdge(
+        id="semantic-vector-search",
+        source=NodeOutputRef(node_id="semantic", port="segments"),
+        target=NodeInputRef(node_id="vector-search", port="segments"),
+    ))
+    definition.outputs.append(NamedOutputBinding(
+        name="vector_search",
+        source=NodeOutputRef(node_id="vector-search", port="results"),
+    ))
+    plan = compile_audio_graph(definition, assets=assets)
+    restored = restore_audio_graph(definition, compiled_audio_graph_document(plan))
+    runtime = AudioWorkflowRuntime(
+        plan=restored,
+        inferencers={
+            "physical": _Vad([VadInferencer.Update(boundaries=((0, 8),), processed_samples=8)]),
+            "semantic": _Vad([], turns=[True]),
+            "asr": _Asr(),
+        },
+        runtime_config=AudioRuntimeConfig(2, 8),
+        asr_semaphore=asyncio.Semaphore(1),
+    )
+    outputs = [
+        output async for output in runtime.stream(
+            _chunks(),
+            AudioInferenceRequest(
+                recognition=AsrInferencer.Options(sample_rate=4, language_code="zh-CN"),
+                include_vector_search=True,
+            ),
+        )
+    ]
+    assert {output.name for output in outputs} == {"primary_transcript", "vector_search"}
+    vector_output = next(output.payload for output in outputs if output.name == "vector_search")
+    assert vector_output == VectorSearchResult(
+        start_sample=0, end_sample=8, sample_rate=4,
+        collection_name="voiceprints", vector_name="eres2netv2", groups=(), latency_ms=0.0,
+    )
 
 
 def _dual_definition() -> AudioWorkflowDocument:
@@ -1449,3 +1523,51 @@ async def test_physical_vad_passes_node_postprocessing_to_engine(
     assert vad.postprocessing["processor"] == "firered.stream_vad"
     assert vad.postprocessing["parameters"]["speech_threshold"] == 0.7
     assert vad.postprocessing["parameters"]["min_silence_frame"] == 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override, expected", [
+    ({}, "names"), ({"soft_prompt": "other"}, "other"), ({"soft_prompt": None}, None),
+])
+async def test_soft_prompt_resolution_in_graph(assets, override, expected):
+    definition = _definition(semantic=False)
+    definition.nodes[-1].config = AsrNodeConfig(soft_prompt="names")
+    asr = _Asr()
+    plan = compile_audio_graph(definition, assets=assets)
+    graph = AudioWorkflowRuntime(
+        plan=restore_audio_graph(definition, compiled_audio_graph_document(plan)),
+        inferencers={
+            "physical": _Vad([VadInferencer.Update(boundaries=((0, 8),), processed_samples=8)]),
+            "asr": asr,
+        },
+        runtime_config=AudioRuntimeConfig(2, 8), asr_semaphore=asyncio.Semaphore(1),
+    )
+    request = AudioInferenceRequest(recognition=AsrInferencer.Options(4, "zh-CN", **override))
+    assert [output.name async for output in graph.stream(_chunks(), request)] == ["primary_transcript"]
+    assert asr.prompts == [expected]
+    assert definition.nodes[-1].config.soft_prompt == "names"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("override", [{}, {"soft_prompt": "custom"}, {"soft_prompt": None}])
+async def test_online_transcription_never_receives_a_prompt(assets, override):
+    definition = _dual_definition()
+    definition.nodes[-1].config.soft_prompt = "legacy"
+    update = VadInferencer.Update(boundaries=((0, 8),), processed_samples=8)
+    preview = _Asr()
+    graph = AudioWorkflowRuntime(
+        plan=compile_audio_graph(definition, assets=assets),
+        inferencers={
+            "physical": _Vad([update]), "asr": _Asr(),
+            "interim-physical": _Vad([update]), "interim-asr": preview,
+        },
+        runtime_config=AudioRuntimeConfig(2, 8), asr_semaphore=asyncio.Semaphore(2),
+    )
+    request = AudioInferenceRequest(
+        recognition=AsrInferencer.Options(4, "zh-CN", **override), include_interim_transcripts=True,
+    )
+    assert "interim_transcript" in [o.name async for o in graph.stream(_chunks(), request)]
+    assert preview.prompts == [None]
+    definition.outputs[1].source.node_id = "asr"
+    with pytest.raises(AudioGraphValidationError, match="在线转写必须使用独立"):
+        compile_audio_graph(definition, assets=assets)

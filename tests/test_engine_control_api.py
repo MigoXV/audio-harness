@@ -171,6 +171,7 @@ async def test_engine_catalog_exports_every_page_and_round_trips(
 ) -> None:
     client = control_plane.client
     entries = [transfer_entry(f"asr-{index}") for index in range(501)]
+    entries[-1].update(api="aha_realtime_asr", protocol="websocket", target="wss://qwen.example/v1/realtime")
     entries += [
         transfer_entry("llm-key-only", kind="llm", api="responses", protocol="https",
                        target="https://example.test/v1", api_key="private-key-only",
@@ -194,6 +195,9 @@ async def test_engine_catalog_exports_every_page_and_round_trips(
     assert portable["format"] == "audio-harness.engine-catalog" and portable["version"] == 1
     exported = {entry["slug"]: entry for entry in portable["engines"]}
     assert len(exported) == 503
+    assert exported["asr-500"]["api"] == "aha_realtime_asr"
+    assert exported["asr-500"]["protocol"] == "websocket"
+    assert exported["asr-500"]["target"] == "wss://qwen.example/v1/realtime"
     assert all(not {"api_key", "id", "revision", "status", "next_probe_at"} & entry.keys() for entry in exported.values())
     assert exported["llm-key-only"]["enabled"] is False
     assert exported["llm-key-only"]["credential_env"] == "AUDIO_HARNESS_ENGINE_LLM_KEY_ONLY_API_KEY"
@@ -423,11 +427,16 @@ async def test_fresh_baseline_is_explicitly_unconfigured(
         "semantic_vad",
         "asr",
         "audio_embedding",
-            "speaker_diarization",
-            "speaker_clustering",
-            "vector_search",
-            "speaker_filter",
-        }
+        "speaker_diarization",
+        "streaming_speaker_diarization",
+        "speaker_clustering",
+        "vector_search",
+        "speaker_filter",
+    }
+    asr = next(item for item in node_types.json() if item["kind"] == "asr")
+    assert asr["required_api"] == "ux_speech"
+    assert asr["accepted_apis"] == ["ux_speech", "aha_realtime_asr"]
+    assert "soft_prompt" in asr["config_schema"]["properties"]
     readiness = await control_plane.client.get("/health/ready")
     assert readiness.status_code == 200
     assert readiness.json() == {
@@ -440,7 +449,7 @@ async def test_fresh_baseline_is_explicitly_unconfigured(
     assert overview.json()["status"] == "needs_configuration"
     assert "grpc" not in overview.json()
     assert {item["code"] for item in overview.json()["issues"]} == {
-        "realtime_route_unconfigured",
+        "realtime_model_unconfigured",
     }
     workflow_settings = await control_plane.client.get("/api/v1/settings/workflow")
     assert "grpc_audio_workflow_id" not in workflow_settings.json()
@@ -787,57 +796,13 @@ async def test_voice_agent_is_a_profile_over_a_published_audio_workflow(
     assert restored_legacy.agent_backend is None
     assert restored_legacy.agent_backend_context is None
 
-    route = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "voice_agent",
-            "target_id": agent_id,
-            "visibility": "public",
-        },
-    )
-    assert route.status_code == 200
-    assert route.json()["target_type"] == "voice_agent"
-    fetched_route = await control_plane.client.get(
-        "/api/v1/realtime-routes/assistant"
-    )
-    assert fetched_route.json() == route.json()
-
-    conflict = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "audio_workflow",
-            "target_id": "default-audio",
-            "visibility": "public",
-        },
-    )
-    assert conflict.status_code == 409
-    assert conflict.json()["error"]["code"] == "realtime_route_conflict"
-    assert conflict.json()["error"]["details"]["target_id"] == agent_id
-
-    replaced = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "audio_workflow",
-            "target_id": "default-audio",
-            "visibility": "public",
-            "replace_existing": True,
-        },
-    )
-    assert replaced.json()["target_type"] == "audio_workflow"
-    restored_route = await control_plane.client.put(
-        "/api/v1/realtime-routes/assistant",
-        json={
-            "model": "assistant",
-            "target_type": "voice_agent",
-            "target_id": agent_id,
-            "visibility": "public",
-            "replace_existing": True,
-        },
-    )
-    assert restored_route.json()["target_type"] == "voice_agent"
+    models = await control_plane.client.get("/v1/models")
+    assert models.status_code == 200
+    assert {item["id"] for item in models.json()["data"]} == {"assistant", "default-audio"}
+    catalog = control_plane.host.realtime_models
+    assert not await catalog.slug_available("assistant")
+    assert await catalog.resolve("assistant") is control_plane.host.voice_agents.current(agent_id)
+    assert await catalog.resolve("default-audio") is control_plane.host.audio_workflows.current("default-audio")
 
     overview = await control_plane.client.get("/api/v1/runtime/overview")
     assert overview.json()["status"] == "ready"
@@ -857,16 +822,12 @@ async def test_voice_agent_is_a_profile_over_a_published_audio_workflow(
     assert restored.status_code == 200
     assert restored.json()["revision"] == 2
 
-    still_routed = await control_plane.client.delete(
-        f"/api/v1/voice-agents/{agent_id}"
-    )
-    assert still_routed.status_code == 409
-    assert (
-        await control_plane.client.delete("/api/v1/realtime-routes/assistant")
-    ).status_code == 204
     assert (
         await control_plane.client.delete(f"/api/v1/voice-agents/{agent_id}")
     ).status_code == 204
+    remaining = await control_plane.client.get("/v1/models")
+    assert [item["id"] for item in remaining.json()["data"]] == ["default-audio"]
+    assert await catalog.slug_available("assistant")
 
 
 @pytest.mark.asyncio
@@ -1136,10 +1097,15 @@ def test_old_database_revision_is_rejected(tmp_path: Path) -> None:
 def test_vector_space_registry_revision_can_be_cleaned_up(tmp_path: Path) -> None:
     path = tmp_path / "vector-registry.db"
     import sqlite3
+    from alembic import command
+    from alembic.config import Config
+    import audio_harness.database.session as database_session
 
+    config = Config()
+    config.set_main_option("script_location", str(Path(database_session.__file__).with_name("migrations")))
+    config.set_main_option("sqlalchemy.url", f"sqlite:///{path}")
+    command.upgrade(config, "0002_vector_search")
     with sqlite3.connect(path) as connection:
-        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
-        connection.execute("INSERT INTO alembic_version VALUES ('0002_vector_search')")
         connection.execute("CREATE TABLE vector_spaces (id VARCHAR(36) PRIMARY KEY, slug VARCHAR(100))")
         connection.execute("CREATE UNIQUE INDEX ix_vector_spaces_slug ON vector_spaces (slug)")
 
@@ -1150,7 +1116,8 @@ def test_vector_space_registry_revision_can_be_cleaned_up(tmp_path: Path) -> Non
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
     assert "vector_spaces" not in tables
-    assert revision == ("0006_agent_backends",)
+    assert revision == ("0007_remove_realtime_routes",)
+    assert "realtime_routes" not in tables
 
 
 def test_grpc_server_columns_are_removed_without_losing_settings(
@@ -1182,7 +1149,8 @@ def test_grpc_server_columns_are_removed_without_losing_settings(
         )
 
     require_fresh_database(f"sqlite+aiosqlite:///{path}")
-    upgrade_database(f"sqlite+aiosqlite:///{path}")
+    # 只往返待测的 0004。0007 移除旧路由后不可降级。
+    command.upgrade(config, "0004_remove_grpc_server")
 
     with sqlite3.connect(path) as connection:
         workflow_columns = {
@@ -1212,3 +1180,222 @@ def test_grpc_server_columns_are_removed_without_losing_settings(
         }
     assert "grpc_audio_workflow_id" in workflow_columns
     assert "grpc_max_sessions" in capacity_columns
+
+
+@pytest.mark.asyncio
+async def test_workflow_list_previews_active_graph_or_unpublished_draft(
+    control_plane: ControlPlane,
+) -> None:
+    client = control_plane.client
+    path = "/api/v1/audio-workflows"
+    published = await bind_and_publish_audio_workflow(client)
+    draft = (await client.get(f"{path}/default-audio/draft")).json()
+    empty = {"nodes": [], "edges": [], "outputs": []}
+    saved = await client.put(
+        f"{path}/default-audio/draft",
+        json={"expected_revision": draft["revision"], "document": empty},
+    )
+    assert saved.status_code == 200
+    created = await client.post(
+        path, json={"slug": "empty", "name": "草稿", "document": empty}
+    )
+    assert created.status_code == 201
+    basic = (await client.get(path)).json()
+    assert all("summary" not in row for row in basic)
+    cards = (await client.get(path, params={"include_summary": True})).json()
+    assert [{k: v for k, v in row.items() if k != "summary"} for row in cards] == basic
+    graphs = {row["slug"]: row["summary"] for row in cards}
+    assert graphs["empty"] == {"nodes": [], "edges": []}
+    active = graphs["default-audio"]
+    assert active["nodes"] == [
+        {"id": node["id"], "kind": node["kind"]}
+        for node in published["document"]["nodes"]
+    ]
+    assert any(edge["source"] == "$input" for edge in active["edges"])
+    assert any(edge["target"] == "$output" for edge in active["edges"])
+    assert "engine_id" not in str(active)
+
+
+@pytest.mark.asyncio
+async def test_voice_agent_list_only_returns_display_bindings_from_current_draft(
+    control_plane: ControlPlane,
+) -> None:
+    client = control_plane.client
+    path = "/api/v1/voice-agents"
+    await bind_and_publish_audio_workflow(client)
+    workflow = (await client.get("/api/v1/audio-workflows/default-audio")).json()
+    responses = await client.post(
+        "/api/v1/engines",
+        json=engine_payload("responses", kind="llm", api="responses", protocol="https"),
+    )
+    tts = await client.post(
+        "/api/v1/engines",
+        json=engine_payload("speech", kind="tts", api="qwen_tts_duplex"),
+    )
+    definition = {
+        "audio_workflow_id": workflow["id"],
+        "responses_engine_id": responses.json()["id"],
+        "responses": {"model": "original", "instructions": "private"},
+        "tts_engine_id": tts.json()["id"],
+        "tts": {"default_voice": "voice-a", "allowed_voices": ["voice-a"]},
+    }
+    agent = await client.post(
+        path, json={"slug": "assistant", "name": "Assistant", "definition": definition}
+    )
+    resource = f'{path}/{agent.json()["id"]}'
+    published = await client.post(f"{resource}/publish", json={"expected_revision": 1})
+    assert published.status_code == 200
+    definition["responses"]["model"] = "edited"
+    saved = await client.put(
+        f"{resource}/draft", json={"expected_revision": 1, "definition": definition}
+    )
+    assert saved.status_code == 200
+    created = await client.post(
+        path, json={"slug": "empty", "name": "草稿", "definition": {"audio_workflow_id": ""}}
+    )
+    assert created.status_code == 201
+    basic = (await client.get(path)).json()
+    assert all("summary" not in row for row in basic)
+    cards = (await client.get(path, params={"include_summary": True})).json()
+    assert [{k: v for k, v in row.items() if k != "summary"} for row in cards] == basic
+    bindings = {row["slug"]: row["summary"] for row in cards}
+    assert bindings["assistant"] == {
+        "workflow_name": workflow["name"],
+        "responses_model": "edited",
+        "tts_engine_name": "speech",
+    }
+    assert bindings["empty"] == {
+        "workflow_name": None,
+        "responses_model": None,
+        "tts_engine_name": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_soft_prompt_management_url_is_optional_and_only_for_uxspeech(control_plane):
+    client = control_plane.client
+    body = engine_payload("qwen", kind="asr", api="ux_speech")
+    for url in ("grpc:50051", "http://a:b@host", "ftp://host", "http://a#b", 42):
+        body["details"] = {"soft_prompt_base_url": url}
+        response = await client.post("/api/v1/engines", json=body)
+        assert response.status_code in (409, 422)
+    body["details"] = {"soft_prompt_base_url": "https://localhost:50052"}
+    response = await client.post("/api/v1/engines", json=body)
+    assert response.status_code == 201
+    assert response.json()["details"] == body["details"]
+    body.update(slug="aha", api="aha_realtime_asr", protocol="websocket", target="wss://localhost:50052")
+    assert (await client.post("/api/v1/engines", json=body)).status_code in (409, 422)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("api", ["ux_speech", "aha_realtime_asr"])
+async def test_soft_prompt_directory(control_plane, monkeypatch, api):
+    client = control_plane.client
+    body = engine_payload("directory", kind="asr", api=api)
+    if api == "ux_speech":
+        body["details"] = {"soft_prompt_base_url": "https://qwen.example"}
+    else:
+        body.update(protocol="websocket", target="wss://qwen.example/v1/realtime")
+    asset = (await client.post("/api/v1/engines", json=body)).json()
+    path = f"/api/v1/engines/{asset['id']}/soft-prompts"
+    prompt = dict(id="h60", object="adapter", model="qwen3-asr", type="prompt_tuning",
+                  config={"num_virtual_tokens": 64}, description="说明", details="明细")
+    calls = []
+
+    async def handle(_transport, request):
+        url = "https://qwen.example/v1/audio/transcriptions/adapters"
+        assert str(request.url) == (url if request.method in {"GET", "POST"} else url + "/h60")
+        calls.append((request.method, await request.aread()))
+        if request.method == "GET":
+            return httpx.Response(200, json={"object": "list", "data": [prompt]})
+        if request.method == "DELETE":
+            return httpx.Response(200, json={"object": "adapter.deleted", "id": "h60", "deleted": True})
+        return httpx.Response(200, json=prompt)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    item = {k: v for k, v in prompt.items() if k != "object"}
+    assert (await client.get(path)).json() == [item]
+    files = {"file": ("prompt.safetensors", b"test-weights")}
+    response = await client.post(path, data={"id": "h60", "description": "说明"}, files=files)
+    assert response.status_code == 201 and response.json() == item
+    assert b"test-weights" in calls[-1][1]
+    assert (await client.put(path + "/h60", data={"details": ""}, files=files)).json() == item
+    assert b'name="details"' in calls[-1][1] and b'name="description"' not in calls[-1][1]
+    assert (await client.get(path + "/h60/usage")).json() == {"references": []}
+    assert (await client.delete(path + "/h60")).status_code == 204
+    assert (await client.post(path, data={"id": ".."}, files=files)).status_code == 400
+    assert [method for method, _ in calls] == ["GET", "POST", "PUT", "DELETE"]
+
+
+@pytest.mark.asyncio
+async def test_soft_prompt_directory_error(control_plane, monkeypatch):
+    client = control_plane.client
+    body = engine_payload("unconfigured", kind="asr", api="ux_speech")
+    asset = (await client.post("/api/v1/engines", json=body)).json()
+    path = f"/api/v1/engines/{asset['id']}/soft-prompts"
+    assert (await client.get(path)).json()["error"]["code"] == "management_unconfigured"
+    body.update(slug="aha", api="aha_realtime_asr", protocol="websocket", target="ws://localhost")
+    asset = (await client.post("/api/v1/engines", json=body)).json()
+
+    async def forbidden(_transport, request):
+        return httpx.Response(405, json={"error": {"code": "readonly", "message": "read only"}})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+    response = await client.delete(f"/api/v1/engines/{asset['id']}/soft-prompts/test")
+    assert response.status_code == 405 and response.json()["error"]["code"] == "readonly"
+
+
+@pytest.mark.asyncio
+async def test_soft_prompt_validation_and_pinned_agent_references(control_plane, monkeypatch):
+    client = control_plane.client
+    vad, ux = await create_audio_engines(client)
+    url = "https://qwen.test:50052"
+    updated = await client.patch(f"/api/v1/engines/{ux}", json={"details": {"soft_prompt_base_url": url}})
+    assert updated.status_code == 200
+    body = engine_payload("aha", kind="asr", api="aha_realtime_asr", protocol="websocket")
+    body["target"] = "wss://qwen.test:50052/v1/realtime"
+    aha = (await client.post("/api/v1/engines", json=body)).json()["id"]
+    usage = f"/api/v1/engines/{aha}/soft-prompts/h60/usage"
+    path = "/api/v1/audio-workflows/default-audio"
+    draft = (await client.get(path + "/draft")).json()
+    document = draft["document"]
+    for node in document["nodes"]:
+        node["engine_id"] = vad if node["kind"] == "physical_vad" else ux
+    asr = next(node for node in document["nodes"] if node["kind"] == "asr")
+    asr["config"]["soft_prompt"] = "h60"
+    catalog = []
+
+    async def read(_transport, request):
+        assert str(request.url) == url + "/v1/audio/transcriptions/adapters"
+        return httpx.Response(200, json={"object": "list", "data": catalog})
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", read)
+
+    async def save(revision):
+        result = await client.put(path + "/draft", json={"document": document, "expected_revision": revision})
+        assert result.is_success
+        return {"expected_revision": result.json()["revision"]}
+
+    first = await save(draft["revision"])
+    check = (await client.post(path + "/validate")).json()
+    assert not check["valid"] and check["diagnostics"][0]["code"] == "soft_prompt_not_found"
+    assert not (await client.post(path + "/publish", json=first)).is_success
+    catalog.append(dict(id="h60", object="adapter", type="prompt_tuning", model="qwen", config={"num_virtual_tokens": 64}))
+    assert (await client.post(path + "/publish", json=first)).is_success
+    refs = (await client.get(usage)).json()["references"]
+    assert len(refs) == 2 and "草稿" in refs[0] and "v1" in refs[1]
+    llm = await client.post("/api/v1/engines", json=engine_payload("llm", kind="llm", api="responses", protocol="https"))
+    tts = await client.post("/api/v1/engines", json=engine_payload("tts", kind="tts", api="qwen_tts_duplex"))
+    agent = await client.post("/api/v1/voice-agents", json={
+        "slug": "pinned", "name": "Pinned", "definition": {
+            "audio_workflow_id": "default-audio",
+            "responses_engine_id": llm.json()["id"], "responses": {"model": "test-model"},
+            "tts_engine_id": tts.json()["id"], "tts": {"default_voice": "voice-a", "allowed_voices": ["voice-a"]},
+        },
+    })
+    assert (await client.post(f"/api/v1/voice-agents/{agent.json()['id']}/publish", json={"expected_revision": 1})).is_success
+    asr["config"]["soft_prompt"] = None
+    second = await save(first["expected_revision"])
+    assert (await client.post(path + "/publish", json=second)).is_success
+    refs = (await client.get(usage)).json()["references"]
+    assert len(refs) == 1 and "Pinned" in refs[0] and "工作流 v1" in refs[0]

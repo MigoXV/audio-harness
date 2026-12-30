@@ -1,3 +1,4 @@
+import { Button, Card, Checkbox, ConfirmDialog, Drawer, Field, Loading, TextField } from "@eacsu/mina-ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { errorMessage } from "../api/client";
@@ -51,6 +52,7 @@ function statusLabel(status: AgentBackend["status"]): string {
 
 export function AgentBackendPage({ api, refreshVersion }: Props) {
   const [items, setItems] = useState<AgentBackend[]>([]);
+  const [removing, setRemoving] = useState<AgentBackend | null>(null);
   const [editing, setEditing] = useState<AgentBackend | "new" | null>(null);
   const [values, setValues] = useState<AgentBackendCreate>(blankBackend());
   const [headersText, setHeadersText] = useState("");
@@ -154,14 +156,14 @@ export function AgentBackendPage({ api, refreshVersion }: Props) {
   };
 
   const remove = async (backend: AgentBackend) => {
-    if (!api.deleteAgentBackend || !window.confirm(`删除“${backend.name}”？被 Voice Agent 引用时服务会拒绝操作。`)) return;
+    if (!api.deleteAgentBackend) return;
     setBusy(true);
     setError(null);
     try {
       await api.deleteAgentBackend(backend.id);
       await load();
     } catch (reason) {
-      setError(errorMessage(reason, "Agent Backend 删除失败。"));
+      throw new Error(errorMessage(reason, "Agent Backend 删除失败。"), { cause: reason });
     } finally {
       setBusy(false);
     }
@@ -180,20 +182,281 @@ export function AgentBackendPage({ api, refreshVersion }: Props) {
     }
   };
 
-  return <main className="workspace-page agent-backend-page">
-    <header className="page-heading"><div><h1>智能体后端</h1><p>把 DSH 作为与 Engine 平级的一等资源管理；凭据只通过运行环境注入，不保存真实密钥。</p></div><button className="primary-button" onClick={openCreate}>注册 DSH</button></header>
-    {error && <div className="alert alert-error" role="alert">{error}<button className="text-button" onClick={() => setError(null)}>关闭</button></div>}
-    <section className="engine-health-summary" aria-label="智能体后端概览"><div><span>全部</span><strong>{items.length}</strong></div><div><span>健康</span><strong>{counts.healthy}</strong></div><div><span>异常</span><strong>{counts.unhealthy}</strong></div><div><span>停用</span><strong>{counts.disabled}</strong></div></section>
-    <section className="panel engine-accordion-list" aria-label="智能体后端列表">
-      {loading && items.length === 0 ? <div className="empty-state">正在加载 Agent Backends…</div> : items.length === 0 ? <div className="empty-state">尚未注册 Agent Backend</div> : items.map((backend) => {
-        const open = expanded.has(backend.id);
-        const capability = capabilities[backend.id];
-        return <article className={`engine-card ${open ? "expanded" : "collapsed"}`} key={backend.id}>
-          <header className="engine-card-summary"><button className="engine-card-toggle" aria-expanded={open} onClick={() => setExpanded((current) => { const next = new Set(current); if (next.has(backend.id)) next.delete(backend.id); else next.add(backend.id); return next; })}><span><strong>{backend.name}</strong><small>{backend.slug} · DSH Web v1 · r{backend.revision}</small></span><code>{backend.target}</code><span className={`status-chip engine-${backend.status}`}>{statusLabel(backend.status)}</span><i aria-hidden="true">⌄</i></button><button className={backend.enabled ? "danger-text engine-lifecycle-button" : "secondary-button engine-lifecycle-button"} disabled={busy} onClick={() => void toggleEnabled(backend)}>{backend.enabled ? "停用" : "启用"}</button></header>
-          {open && <div className="engine-card-details"><dl><div><dt>最近探测</dt><dd>{backend.status_observed_at ? new Date(backend.status_observed_at).toLocaleString("zh-CN") : "尚未探测"}</dd></div><div><dt>探测延迟</dt><dd>{backend.probe_latency_ms == null ? "—" : `${Math.round(backend.probe_latency_ms)} ms`}</dd></div><div><dt>请求头环境变量</dt><dd>{Object.keys(backend.headers_env).length || "无"}</dd></div><div><dt>连续失败</dt><dd>{backend.consecutive_failures}</dd></div></dl>{backend.status_basis && <p className="engine-status-reason"><strong>状态说明</strong>{backend.status_basis}</p>}{capability && <section className="backend-capabilities"><h3>DSH 能力</h3><dl><div><dt>Provider / Model</dt><dd>{capability.provider} / {capability.model}</dd></div><div><dt>默认 cwd</dt><dd><code>{capability.cwd}</code></dd></div><div><dt>Wire</dt><dd>{capability.wire_version}</dd></div><div><dt>插件</dt><dd>{capability.plugins.filter((plugin) => plugin.enabled).length} / {capability.plugins.length}</dd></div></dl><p>Presets：{capability.presets.join("、") || "无"}</p></section>}<div className="row-actions"><button disabled={busy || !backend.enabled} onClick={() => void probe(backend)}>探测并读取能力</button><button onClick={() => openEdit(backend)}>编辑</button><button className="danger-text" onClick={() => void remove(backend)}>删除</button></div></div>}
-        </article>;
-      })}
-    </section>
-    {editing && <section className="panel backend-editor" aria-label={editing === "new" ? "注册 DSH" : "编辑 DSH"}><div className="panel-heading"><div><p className="eyebrow">DSH WEB V1</p><h2>{editing === "new" ? "注册 DSH" : `编辑 ${editing.name}`}</h2><p>target 同时派生 HTTP JSON-RPC 与 WebSocket 地址；远端部署应使用私网或鉴权代理。</p></div><button className="icon-button" onClick={() => setEditing(null)} aria-label="关闭">×</button></div><div className="form-grid two-columns"><label><span>名称</span><input value={values.name} onChange={(event) => { const name = event.target.value; setValues((current) => ({ ...current, name, slug: editing === "new" && !slugEdited ? normalizeSlug(name) : current.slug })); }} /></label><label><span>Slug</span><input value={values.slug} onChange={(event) => { setSlugEdited(true); setValues({ ...values, slug: normalizeSlug(event.target.value) }); }} /></label><label className="full-span"><span>DSH Target</span><input value={values.target} onChange={(event) => setValues({ ...values, target: event.target.value })} placeholder="http://dsh.internal:3080" /></label><label><span>连接超时（秒）</span><input type="number" min="0.1" max="120" value={values.connect_timeout_seconds} onChange={(event) => setValues({ ...values, connect_timeout_seconds: Number(event.target.value) })} /></label><label><span>请求超时（秒）</span><input type="number" min="0.1" max="600" value={values.request_timeout_seconds} onChange={(event) => setValues({ ...values, request_timeout_seconds: Number(event.target.value) })} /></label><label className="full-span"><span>请求头 → 环境变量</span><textarea rows={4} value={headersText} onChange={(event) => setHeadersText(event.target.value)} placeholder={"Authorization=DSH_AUTH_HEADER\nX-API-Key=DSH_API_KEY"} /><small>每行 Header=ENV_NAME；数据库只保存环境变量名。</small></label><label className="full-span"><span>描述</span><textarea value={values.description ?? ""} onChange={(event) => setValues({ ...values, description: event.target.value || null })} /></label><label className="switch-control full-span"><input type="checkbox" checked={values.enabled} onChange={(event) => setValues({ ...values, enabled: event.target.checked })} /><span>启用并参与健康探测</span></label></div><div className="panel-actions"><button className="secondary-button" disabled={busy} onClick={() => setEditing(null)}>取消</button><button className="primary-button" disabled={busy || !values.name.trim() || !values.slug || !values.target.trim()} onClick={() => void save()}>{busy ? "保存中…" : "保存 Agent Backend"}</button></div></section>}
-  </main>;
+  return (
+    <main className="workspace-page agent-backend-page">
+      <header className="page-heading">
+        <div>
+          <h1>智能体后端</h1>
+          <p>把 DSH 作为与 Engine 平级的一等资源管理；凭据只通过运行环境注入，不保存真实密钥。</p>
+        </div>
+        <Button variant="primary" onClick={openCreate}>
+          注册 DSH
+        </Button>
+      </header>
+      {!editing && error && (
+        <div className="alert alert-error" role="alert">
+          {error}
+          <Button variant="ghost" onClick={() => setError(null)}>
+            关闭
+          </Button>
+        </div>
+      )}
+      <section className="engine-health-summary" aria-label="智能体后端概览">
+        <div>
+          <span>全部</span>
+          <strong>{items.length}</strong>
+        </div>
+        <div>
+          <span>健康</span>
+          <strong>{counts.healthy}</strong>
+        </div>
+        <div>
+          <span>异常</span>
+          <strong>{counts.unhealthy}</strong>
+        </div>
+        <div>
+          <span>停用</span>
+          <strong>{counts.disabled}</strong>
+        </div>
+      </section>
+      <section className="panel engine-accordion-list" aria-label="智能体后端列表">
+        {loading && items.length === 0 ? (
+          <Loading label="正在加载 Agent Backends…" />
+        ) : items.length === 0 ? (
+          <div className="empty-state">尚未注册 Agent Backend</div>
+        ) : (
+          items.map((backend) => {
+            const open = expanded.has(backend.id);
+            const capability = capabilities[backend.id];
+            return (
+              <Card className={`engine-card ${open ? "expanded" : "collapsed"}`} key={backend.id}>
+                <header className="engine-card-summary">
+                  <Button
+                    variant="ghost"
+                    className="engine-card-toggle"
+                    aria-expanded={open}
+                    onClick={() =>
+                      setExpanded((current) => {
+                        const next = new Set(current);
+                        if (next.has(backend.id)) next.delete(backend.id);
+                        else next.add(backend.id);
+                        return next;
+                      })
+                    }
+                  >
+                    <span>
+                      <strong>{backend.name}</strong>
+                      <small>
+                        {backend.slug} · DSH Web v1 · r{backend.revision}
+                      </small>
+                    </span>
+                    <code>{backend.target}</code>
+                    <span className={`status-chip engine-${backend.status}`}>{statusLabel(backend.status)}</span>
+                    <i aria-hidden="true">⌄</i>
+                  </Button>
+                  <Button
+                    data-tone={backend.enabled ? "danger" : undefined}
+                    className="engine-lifecycle-button"
+                    disabled={busy}
+                    onClick={() => void toggleEnabled(backend)}
+                  >
+                    {backend.enabled ? "停用" : "启用"}
+                  </Button>
+                </header>
+                {open && (
+                  <div className="engine-card-details">
+                    <dl>
+                      <div>
+                        <dt>最近探测</dt>
+                        <dd>
+                          {backend.status_observed_at ? new Date(backend.status_observed_at).toLocaleString("zh-CN") : "尚未探测"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>探测延迟</dt>
+                        <dd>{backend.probe_latency_ms == null ? "—" : `${Math.round(backend.probe_latency_ms)} ms`}</dd>
+                      </div>
+                      <div>
+                        <dt>请求头环境变量</dt>
+                        <dd>{Object.keys(backend.headers_env).length || "无"}</dd>
+                      </div>
+                      <div>
+                        <dt>连续失败</dt>
+                        <dd>{backend.consecutive_failures}</dd>
+                      </div>
+                    </dl>
+                    {backend.status_basis && (
+                      <p className="engine-status-reason">
+                        <strong>状态说明</strong>
+                        {backend.status_basis}
+                      </p>
+                    )}
+                    {capability && (
+                      <section className="backend-capabilities">
+                        <h3>DSH 能力</h3>
+                        <dl>
+                          <div>
+                            <dt>Provider / Model</dt>
+                            <dd>
+                              {capability.provider} / {capability.model}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>默认 cwd</dt>
+                            <dd>
+                              <code>{capability.cwd}</code>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Wire</dt>
+                            <dd>{capability.wire_version}</dd>
+                          </div>
+                          <div>
+                            <dt>插件</dt>
+                            <dd>
+                              {capability.plugins.filter((plugin) => plugin.enabled).length} / {capability.plugins.length}
+                            </dd>
+                          </div>
+                        </dl>
+                        <p>Presets：{capability.presets.join("、") || "无"}</p>
+                      </section>
+                    )}
+                    <div className="row-actions">
+                      <Button variant="ghost" disabled={busy || !backend.enabled} onClick={() => void probe(backend)}>
+                        探测并读取能力
+                      </Button>
+                      <Button variant="ghost" onClick={() => openEdit(backend)}>
+                        编辑
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        data-tone="danger"
+                        disabled={busy || !api.deleteAgentBackend}
+                        onClick={() => setRemoving(backend)}
+                      >
+                        删除
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            );
+          })
+        )}
+      </section>
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        title={`删除“${removing?.name}”？`}
+        description="被 Voice Agent 引用时服务会拒绝操作。"
+        tone="danger"
+        confirmLabel="删除"
+        onConfirm={async () => {
+          if (removing) await remove(removing);
+        }}
+      />
+      {editing && (
+        <Drawer
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+          size="lg"
+          busy={busy}
+          title={editing === "new" ? "注册 DSH" : `编辑 ${editing.name}`}
+          description="target 同时派生 HTTP JSON-RPC 与 WebSocket 地址；远端部署应使用私网或鉴权代理。"
+        >
+          {error && <p role="alert">{error}</p>}
+          <div className="form-grid two-columns">
+            <TextField
+              label="名称"
+              value={values.name}
+              onChange={(event) => {
+                const name = event.target.value;
+                setValues((current) => ({
+                  ...current,
+                  name,
+                  slug: editing === "new" && !slugEdited ? normalizeSlug(name) : current.slug,
+                }));
+              }}
+            />
+            <TextField
+              label="Slug"
+              value={values.slug}
+              onChange={(event) => {
+                setSlugEdited(true);
+                setValues({ ...values, slug: normalizeSlug(event.target.value) });
+              }}
+            />
+            <TextField
+              label="DSH Target"
+              fieldClassName="full-span"
+              value={values.target}
+              onChange={(event) => setValues({ ...values, target: event.target.value })}
+              placeholder="http://dsh.internal:3080"
+            />
+            <TextField
+              label="连接超时（秒）"
+              type="number"
+              min="0.1"
+              max="120"
+              value={values.connect_timeout_seconds}
+              onChange={(event) => setValues({ ...values, connect_timeout_seconds: Number(event.target.value) })}
+            />
+            <TextField
+              label="请求超时（秒）"
+              type="number"
+              min="0.1"
+              max="600"
+              value={values.request_timeout_seconds}
+              onChange={(event) => setValues({ ...values, request_timeout_seconds: Number(event.target.value) })}
+            />
+            <Field
+              label="请求头 → 环境变量"
+              className="full-span"
+              description="每行 Header=ENV_NAME；数据库只保存环境变量名。"
+              renderControl={(control) => (
+                <textarea
+                  {...control}
+                  rows={4}
+                  value={headersText}
+                  onChange={(event) => setHeadersText(event.target.value)}
+                  placeholder={"Authorization=DSH_AUTH_HEADER\nX-API-Key=DSH_API_KEY"}
+                />
+              )}
+            />
+            <Field
+              label="描述"
+              className="full-span"
+              renderControl={(control) => (
+                <textarea
+                  {...control}
+                  value={values.description ?? ""}
+                  onChange={(event) => setValues({ ...values, description: event.target.value || null })}
+                />
+              )}
+            />
+            <label className="switch-control full-span">
+              <Checkbox checked={values.enabled} onChange={(event) => setValues({ ...values, enabled: event.target.checked })} />
+              <span>启用并参与健康探测</span>
+            </label>
+          </div>
+          <div className="panel-actions">
+            <Button disabled={busy} onClick={() => setEditing(null)}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy || !values.name.trim() || !values.slug || !values.target.trim()}
+              onClick={() => void save()}
+            >
+              {busy ? "保存中…" : "保存 Agent Backend"}
+            </Button>
+          </div>
+        </Drawer>
+      )}
+    </main>
+  );
 }

@@ -264,22 +264,16 @@ def test_pcm_and_workflow_events_have_explicit_owners() -> None:
     )
 
 
-def test_realtime_routes_have_an_explicit_owner() -> None:
-    route_root = SOURCE_ROOT / "realtime_routes"
-
-    assert (route_root / "models.py").is_file()
-    assert (route_root / "service.py").is_file()
-    assert (SOURCE_ROOT / "schemas" / "realtime_routes.py").is_file()
-    assert (SOURCE_ROOT / "api" / "routers" / "realtime_routes.py").is_file()
-
-    voice_agent_service = (
-        SOURCE_ROOT / "voice_agents" / "service.py"
-    ).read_text(encoding="utf-8")
-    workflow_router = (
-        SOURCE_ROOT / "api" / "routers" / "workflows.py"
-    ).read_text(encoding="utf-8")
-    assert "class RealtimeRouteService" not in voice_agent_service
-    assert '"/realtime-routes' not in workflow_router
+def test_realtime_models_have_an_explicit_owner() -> None:
+    catalog = SOURCE_ROOT / "serving" / "model_catalog.py"
+    router = SOURCE_ROOT / "api" / "routers" / "models.py"
+    assert "class RealtimeModelCatalog" in catalog.read_text(encoding="utf-8")
+    assert "audio_harness.serving.model_catalog" in imported_modules(router)
+    assert '"/v1/models"' in router.read_text(encoding="utf-8")
+    for source in ("voice_agents/service.py", "api/routers/workflows.py"):
+        content = (SOURCE_ROOT / source).read_text(encoding="utf-8")
+        assert "class RealtimeModelCatalog" not in content
+        assert '"/realtime-routes' not in content
 
 
 def test_realtime_does_not_implement_wire_codecs() -> None:

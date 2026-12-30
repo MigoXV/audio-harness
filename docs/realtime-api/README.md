@@ -10,8 +10,10 @@ WebSocket endpoint：`GET ws://localhost:8000/v1/realtime`。必须且只能选�
 
 | 模式 | Query | 前置条件 | 首个事件 |
 | --- | --- | --- | --- |
-| 动态纯转写 | `intent=transcription` | 后续 `session.update` 指定一个指向已激活 Audio Workflow 的 public Route model | `session.created` transcription；未配置 model 前不能发音频 |
-| Voice Agent | `model=<public-agent-route>` | Route 存在、public、目标为已激活 Voice Agent | `session.created` realtime |
+| 动态纯转写 | `intent=transcription` | 后续 `session.update` 指定一个已发布工作流的 Slug | `session.created` transcription；未配置 model 前不能发音频 |
+| Voice Agent | `model=<agent-slug>` | 对应语音智能体已发布 | `session.created` realtime |
+
+可用模型见 [模型目录](../control-plane/routes-runtime.md)。两种会话均支持 [AHA 软提示词](aha-v1.md#会话软提示词)。
 
 可选 query：
 

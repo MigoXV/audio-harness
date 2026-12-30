@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any, Mapping
 
 from pydantic import BaseModel
 
 from audio_harness.engines.models import EngineApi, EngineAssetData, EngineProtocol, EngineSnapshot
+from audio_harness.engines.soft_prompts import valid_prompt_id
 from audio_harness.workflows.models import (
     AutomaticGainControlConfig,
     AsrNode,
@@ -82,11 +83,18 @@ class AudioNodeSpec:
     input_groups: tuple[InputGroupSpec, ...] = ()
     version: int = 1
 
+    @property
+    def accepted_apis(self) -> tuple[EngineApi, ...]:
+        if self.required_api is None:
+            return ()
+        return tuple(api for api in EngineApi if _api_satisfies(self.required_api, api, node_kind=self.kind))
+
 
 def _api_satisfies(required: EngineApi, actual: EngineApi, *, node_kind: str) -> bool:
     return actual is required or (
-        required is EngineApi.UX_SPEAKER_DIARIZATION
-        and actual is EngineApi.DUMMY_DIARIZE
+        required is EngineApi.UX_SPEECH and actual is EngineApi.AHA_REALTIME_ASR
+    ) or (
+        required is EngineApi.UX_SPEAKER_DIARIZATION and actual is EngineApi.DUMMY_DIARIZE
     ) or (
         node_kind == "speaker_clustering"
         and required is EngineApi.ENGINE_FEATURE
@@ -205,7 +213,8 @@ _NODE_SPECS: dict[str, AudioNodeSpec] = {
     ),
     "vector_search": AudioNodeSpec(
         kind="vector_search", display_name="人物搜索",
-        inputs={"embeddings": PortSpec(PortKind.EMBEDDING)},
+        inputs={"embeddings": PortSpec(PortKind.EMBEDDING), "segments": PortSpec(PortKind.AUDIO_SEGMENT)},
+        input_groups=(InputGroupSpec("source", ("embeddings", "segments")),),
         outputs={"results": PortSpec(PortKind.VECTOR_SEARCH_RESULT)},
         required_api=None, config_model=VectorSearchNodeConfig,
     ),
@@ -323,6 +332,14 @@ def speech_started_physical_vad(
     return None
 
 
+def _node_spec(node: AudioNode) -> AudioNodeSpec:
+    spec = _NODE_SPECS[node.kind]
+    if node.kind != "vector_search":
+        return spec
+    port = "segments" if node.config.execution == "dummy" else "embeddings"
+    return replace(spec, inputs={port: spec.inputs[port]}, input_groups=())
+
+
 def audio_node_catalog() -> tuple[AudioNodeSpec, ...]:
     return tuple(_NODE_SPECS[key] for key in sorted(_NODE_SPECS))
 
@@ -394,7 +411,7 @@ def compile_audio_graph(
     compiled: dict[str, CompiledAudioNode] = {}
 
     for node in definition.nodes:
-        spec = _NODE_SPECS[node.kind]
+        spec = _node_spec(node)
         if node.kind == "physical_vad" and any(
             isinstance(edge.source, NodeOutputRef)
             and edge.source.node_id == node.id
@@ -440,11 +457,11 @@ def compile_audio_graph(
                     node_id=node.id,
                 )
             )
-        if not _api_satisfies(spec.required_api, asset.api, node_kind=node.kind):
+        if asset.api not in spec.accepted_apis:
             diagnostics.append(
                 AudioGraphDiagnostic(
                     "engine_api_mismatch",
-                    f"{spec.display_name}需要 {spec.required_api.value}，实际为 {asset.api.value}",
+                    f"{spec.display_name}需要 {' 或 '.join(api.value for api in spec.accepted_apis)}，实际为 {asset.api.value}",
                     node_id=node.id,
                 )
             )
@@ -487,7 +504,7 @@ def compile_audio_graph(
                 )
             )
             continue
-        target_spec = _NODE_SPECS[target_node.kind]
+        target_spec = _node_spec(target_node)
         target_port = target_spec.inputs.get(edge.target.port)
         if target_port is None:
             diagnostics.append(
@@ -575,7 +592,7 @@ def compile_audio_graph(
         valid_edges.append(edge)
 
     for node in definition.nodes:
-        spec = _NODE_SPECS[node.kind]
+        spec = _node_spec(node)
         grouped_ports = {
             port_name
             for group in spec.input_groups
@@ -625,20 +642,17 @@ def compile_audio_graph(
         search_node = nodes_by_id.get(result_source.node_id)
         if search_node is None or search_node.kind != "vector_search":
             continue
-        embedding_edge = incoming.get((search_node.id, "embeddings"))
-        if embedding_edge is None or not isinstance(
-            embedding_edge.source,
-            NodeOutputRef,
-        ):
-            continue
-        embedding_node = nodes_by_id.get(embedding_edge.source.node_id)
-        if embedding_node is None or embedding_node.kind != "audio_embedding":
-            continue
-        embedding_segment_edge = incoming.get((embedding_node.id, "segments"))
-        if (
-            embedding_segment_edge is None
-            or embedding_segment_edge.source != segment_edge.source
-        ):
+        if search_node.config.execution == "dummy":
+            search_segment_edge = incoming.get((search_node.id, "segments"))
+        else:
+            embedding_edge = incoming.get((search_node.id, "embeddings"))
+            if embedding_edge is None or not isinstance(embedding_edge.source, NodeOutputRef):
+                continue
+            embedding_node = nodes_by_id.get(embedding_edge.source.node_id)
+            if embedding_node is None or embedding_node.kind != "audio_embedding":
+                continue
+            search_segment_edge = incoming.get((embedding_node.id, "segments"))
+        if search_segment_edge is None or search_segment_edge.source != segment_edge.source:
             diagnostics.append(
                 AudioGraphDiagnostic(
                     "speaker_filter_source_mismatch",
@@ -696,6 +710,27 @@ def compile_audio_graph(
             diagnostics.append(
                 AudioGraphDiagnostic("required_output_missing", f"缺少必需出口 {name}")
             )
+
+    formal = [nodes_by_id[key] for key in sorted(definition.formal_asr_ids)
+              if key in nodes_by_id and nodes_by_id[key].kind == "asr"]
+    if len({node.engine_id for node in formal if node.engine_id}) > 1:
+        diagnostics.append(AudioGraphDiagnostic(
+            "formal_asr_engine_mismatch",
+            "主转写与说话人转写必须绑定同一个 ASR 引擎 ID",
+            node_id=outputs_by_name["speaker_transcript"].source.node_id,
+        ))
+    for node in formal:
+        if node.config.soft_prompt is not None and not valid_prompt_id(node.config.soft_prompt):
+            diagnostics.append(AudioGraphDiagnostic(
+                "invalid_soft_prompt", "默认软提示词 ID 不合法", node_id=node.id,
+            ))
+    interim = outputs_by_name.get("interim_transcript")
+    if interim and interim.source.node_id in definition.formal_asr_ids:
+        diagnostics.append(AudioGraphDiagnostic(
+            "interim_asr_shared",
+            "在线转写必须使用独立 ASR 节点，可与正式转写共用引擎",
+            node_id=interim.source.node_id,
+        ))
 
     primary = outputs_by_name.get("primary_transcript")
     if primary is not None:
@@ -806,7 +841,7 @@ def restore_audio_graph(
         raise ValueError("执行计划文档不完整")
     compiled: dict[str, CompiledAudioNode] = {}
     for node in definition.nodes:
-        spec = _NODE_SPECS[node.kind]
+        spec = _node_spec(node)
         if raw_versions.get(node.id) != spec.version:
             raise ValueError(f"节点类型版本不兼容: {node.id}")
         raw = raw_snapshots.get(node.id)
@@ -837,7 +872,7 @@ def restore_audio_graph(
         if normalized_node is not node:
             compiled[node.id] = CompiledAudioNode(normalized_node, spec, None)
             continue
-        if not _api_satisfies(spec.required_api, snapshot.api, node_kind=node.kind):
+        if snapshot.api not in spec.accepted_apis:
             raise ValueError(f"节点引擎快照 API 不匹配: {node.id}")
         if spec.required_capability is not None:
             capabilities = snapshot.details.get("capabilities", ())

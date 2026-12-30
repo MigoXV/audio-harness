@@ -1,3 +1,4 @@
+import { choose, openChoices } from "./test/select";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -53,7 +54,7 @@ function fakeApi() {
     id, slug: id, name: id.toUpperCase(), kind, api, protocol: "grpc", target: "test:1", connect_timeout_seconds: 1,
     request_timeout_seconds: null, credential_env: null, api_key: null, enabled: true, status: "healthy", image: null,
     description: null, status_basis: "人工连通性校验通过", status_observed_at: "2026-08-09T00:00:00Z", last_success_at: null,
-    probe_latency_ms: 2, consecutive_failures: 0, next_probe_at: null, source: null, details: {}, revision: 1,
+    probe_latency_ms: 2, consecutive_failures: 0, next_probe_at: null, source: null, details: kind === "asr" ? { soft_prompt_base_url: "https://test" } : {}, revision: 1,
     created_at: "2026-08-09T00:00:00Z", updated_at: "2026-08-09T00:00:00Z",
   });
   const engineItems = [engine("vad-1", "vad", "ux_vad"), engine("asr-1", "asr", "ux_speech"), engine("llm-1", "llm", "responses"), engine("tts-1", "tts", "qwen_tts_duplex"), engine("embedding-1", "embedding", "engine_feature"), engine("denoise-1", "denoise", "ux_denoise")];
@@ -95,6 +96,7 @@ function fakeApi() {
     ]),
     listAudioWorkflowRevisions: vi.fn().mockResolvedValue([]),
     listEngines: vi.fn().mockResolvedValue({ items: engineItems, total: 6, limit: 200, offset: 0 }),
+    listSoftPrompts: vi.fn().mockResolvedValue([{ id: "names", description: "人名", config: { num_virtual_tokens: 64 } }]),
     listEngineModels: vi.fn().mockResolvedValue({ engine_id: "llm-1", engine_revision: 1, items: ["deepseek-chat", "deepseek-reasoner"] }),
     getRuntimeStatus: vi.fn().mockResolvedValue({ realtime: { active: 2, capacity: 64, rejected: 1 }, webrtc: { active: 1, capacity: 64, rejected: 0 }, asr: { active: 2, capacity: 8, rejected: 0 }, responses: { active: 1, capacity: 8, rejected: 0 }, tts: { active: 1, capacity: 1, rejected: 2 }, started_at: "2026-08-09T00:00:00Z" }),
     getCapacitySettings: vi.fn().mockResolvedValue({ realtime: { max_sessions: 64 }, webrtc: { max_sessions: 64 }, max_asr_concurrency: 8, max_responses_concurrency: 8, max_tts_concurrency: 1, revision: 1, updated_at: "2026-08-09T00:00:00Z" }),
@@ -141,6 +143,22 @@ function addTestFavicon() {
 }
 
 describe("typed audio workflow control plane", () => {
+  it("preserves the ASR default prompt when toggling punctuation", async () => {
+    const { api, saveAudioWorkflowDraft } = fakeApi();
+    renderApp(api, "/audio-workflows/wf-1?tab=build");
+    fireEvent.click(await screen.findByLabelText("节点 asr", {}, { timeout: 10000 }));
+    openAdvancedSettings();
+    const prompt = screen.getByRole("combobox", { name: "默认软提示词" });
+    await waitFor(() => expect(prompt).toBeEnabled());
+    choose(prompt, /names/);
+    expect(screen.getByText("人名")).toBeVisible();
+    fireEvent.click(screen.getByRole("checkbox", { name: "移除转写标点" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+    await waitFor(() => expect(saveAudioWorkflowDraft).toHaveBeenCalledWith("wf-1", expect.objectContaining({
+      nodes: expect.arrayContaining([expect.objectContaining({ id: "asr", config: { remove_punctuation: true, soft_prompt: "names" } })]),
+    }), 2));
+  }, 15000);
+
   it.each(["unconfigured", "unavailable", "pending"])("allows editing and saving with %s vector storage", async (state) => {
     const { api, saveAudioWorkflowDraft } = fakeApi();
     if (state === "unconfigured") {
@@ -152,12 +170,9 @@ describe("typed audio workflow control plane", () => {
     }
     renderApp(api, "/audio-workflows/wf-1?tab=build");
     expect(await screen.findByRole("region", { name: "语音工作流画布" }, { timeout: 10_000 })).toBeVisible();
-    if (state === "unconfigured") {
-      expect(await screen.findByText(/尚未配置向量存储/)).toBeVisible();
-      expect(api.listVectorSpaces).not.toHaveBeenCalled();
-    } else if (state === "unavailable") {
-      expect(await screen.findByText(/向量空间读取失败/)).toBeVisible();
-    }
+    expect(screen.queryByText(/尚未配置向量存储|向量空间读取失败/)).not.toBeInTheDocument();
+    expect(api.getVectorInfrastructure).not.toHaveBeenCalled();
+    expect(api.listVectorSpaces).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByLabelText("节点 asr"));
     openAdvancedSettings();
     fireEvent.click(screen.getByRole("checkbox", { name: "移除转写标点" }));
@@ -179,14 +194,14 @@ describe("typed audio workflow control plane", () => {
     const link = screen.getByRole("link", { name: "查看引擎" });
     expect(link).toHaveAttribute("href", `/engines/${engineId}`);
     fireEvent.click(link);
-    let guard = await screen.findByRole("alertdialog");
+    let guard = await screen.findByRole("dialog", { name: "还有未保存的修改" });
     fireEvent.click(within(guard).getByRole("button", { name: "继续编辑" }));
     if (workflow) expect(screen.getByRole("checkbox", { name: "移除转写标点" })).toBeChecked();
     else expect(screen.getByLabelText("系统提示词")).toHaveValue("保留草稿");
     expect(api.getEngine).not.toHaveBeenCalled();
 
     fireEvent.click(link);
-    guard = await screen.findByRole("alertdialog");
+    guard = await screen.findByRole("dialog", { name: "还有未保存的修改" });
     fireEvent.click(within(guard).getByRole("button", { name: "放弃并离开" }));
     expect(await screen.findByRole("region", { name: "引擎详情" })).toBeVisible();
     await waitFor(() => expect(api.getEngine).toHaveBeenCalledWith(engineId, expect.any(AbortSignal)));
@@ -218,7 +233,7 @@ describe("typed audio workflow control plane", () => {
       const { api } = fakeApi();
       const view = renderApp(api, "/audio-workflows");
       expect(favicon).toHaveAttribute("href", "/audio-harness-leap.svg");
-      fireEvent.click(screen.getByRole("button", { name: "切换到苍渊" }));
+      fireEvent.click(screen.getByRole("button", { name: /切换到深色/ }));
       expect(window.document.documentElement.dataset.theme).toBe("abyssus");
       expect(favicon).toHaveAttribute("href", "/audio-harness-leap-light.svg");
       expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("abyssus");
@@ -227,7 +242,7 @@ describe("typed audio workflow control plane", () => {
       favicon.setAttribute("href", "/audio-harness-leap.svg");
       renderApp(api, "/audio-workflows");
       expect(favicon).toHaveAttribute("href", "/audio-harness-leap-light.svg");
-      fireEvent.click(screen.getByRole("button", { name: "切换到白垣" }));
+      fireEvent.click(screen.getByRole("button", { name: /切换到浅色/ }));
       expect(favicon).toHaveAttribute("href", "/audio-harness-leap.svg");
     } finally {
       favicon.remove();
@@ -240,7 +255,7 @@ describe("typed audio workflow control plane", () => {
     const { api } = fakeApi(); renderApp(api, "/voice-agents/agent-1/build");
     fireEvent.click(await screen.findByLabelText("节点 Responses"));
     fireEvent.change(screen.getByLabelText("系统提示词"), { target: { value: "保留未保存的提示词" } });
-    fireEvent.click(screen.getByRole("button", { name: "切换到苍渊" }));
+    fireEvent.click(screen.getByRole("button", { name: /切换到深色/ }));
     expect(screen.getByLabelText("系统提示词")).toHaveValue("保留未保存的提示词");
     expect(screen.getByLabelText("智能体节点配置面板")).toBeVisible();
     expect(screen.getByText("有未保存修改")).toBeVisible();
@@ -253,7 +268,7 @@ describe("typed audio workflow control plane", () => {
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage unavailable"); });
     try {
       const { api } = fakeApi(); renderApp(api, "/audio-workflows");
-      fireEvent.click(screen.getByRole("button", { name: "切换到苍渊" }));
+      fireEvent.click(screen.getByRole("button", { name: /切换到深色/ }));
       expect(window.document.documentElement.dataset.theme).toBe("abyssus");
       expect(favicon).toHaveAttribute("href", "/audio-harness-leap-light.svg");
       expect(await screen.findByText("主语音图")).toBeVisible();
@@ -320,7 +335,7 @@ describe("typed audio workflow control plane", () => {
   it.each([
     ["/audio-workflows", "主语音图", "wf-1", "deleteAudioWorkflow"],
     ["/voice-agents", "语音助手", "agent-1", "deleteVoiceAgent"],
-  ] as const)("deletes a record from the %s row menu without confirmation", async (path, name, id, method) => {
+  ] as const)("deletes a record from the %s card menu without confirmation", async (path, name, id, method) => {
     const { api } = fakeApi();
     const remove = vi.mocked(api[method]).mockRejectedValueOnce(new ApiError(409, "conflict", "存在引用"));
     renderApp(api, path);
@@ -338,6 +353,105 @@ describe("typed audio workflow control plane", () => {
     expect(await screen.findByText(`已删除「${name}」。`)).toBeVisible();
     expect(remove).toHaveBeenNthCalledWith(2, id);
     expect(screen.queryByRole("link", { name: new RegExp(name) })).not.toBeInTheDocument();
+  });
+
+  it("shows compact workflow cards, searches locally and orders by name or time", async () => {
+    const { api } = fakeApi();
+    const [workflow] = await api.listAudioWorkflows();
+    vi.mocked(api.listAudioWorkflows).mockClear().mockResolvedValue([
+      { ...workflow, name: "A", description: "会议记录", summary: { nodes: [], edges: [] }, active_revision: null },
+      { ...workflow, id: "wf-2", name: "B", slug: "B", updated_at: "2026-10-01T12:34:56Z",
+        summary: {
+          nodes: [{ id: "n", kind: "asr" }],
+          edges: [{ source: "$input", target: "n" }, { source: "n", target: "$output" }],
+        },
+      },
+    ]);
+    renderApp(api, "/audio-workflows");
+    const gallery = within(await screen.findByRole("region", { name: "语音工作流列表" }));
+    expect(gallery.getByRole("link", { name: "B" })).toHaveAccessibleDescription("已发布");
+    expect(gallery.getByRole("link", { name: "A" })).toHaveAccessibleDescription("未发布");
+    expect(gallery.getAllByRole("link").map(item => item.getAttribute("aria-label"))).toEqual(["B", "A"]);
+    expect(gallery.getByText("会议记录")).toBeVisible();
+    expect(gallery.getAllByText(/更新$/, { selector: "time" })).toHaveLength(2);
+    expect(gallery.queryByText(/活动版本|草稿|audio-main|暂无处理节点/)).not.toBeInTheDocument();
+    expect(gallery.queryByRole("img", { name: /语音识别/ })).not.toBeInTheDocument();
+    choose(gallery.getByRole("combobox", { name: "排序" }), "名称升序");
+    expect(gallery.getAllByRole("link")[0]).toHaveAttribute("href", "/audio-workflows/wf-1");
+    const search = gallery.getByRole("searchbox");
+    for (const value of ["会议", " AUDIO-MAIN "]) {
+      fireEvent.change(search, { target: { value } });
+      expect(gallery.getAllByRole("link")).toHaveLength(1);
+      expect(gallery.getByRole("link", { name: "A" })).toBeVisible();
+    }
+    fireEvent.change(search, { target: { value: "missing" } });
+    fireEvent.click(gallery.getByRole("button", { name: "清空搜索" }));
+    expect(gallery.getAllByRole("link")).toHaveLength(2);
+    expect(api.listAudioWorkflows).toHaveBeenCalledExactlyOnceWith();
+    expect(api.getAudioWorkflowDraft).not.toHaveBeenCalled();
+  });
+
+  it("omits technical details from agent cards, and opens the card context menu", async () => {
+    const { api } = fakeApi();
+    const [agent] = await api.listVoiceAgents();
+    vi.mocked(api.listVoiceAgents).mockClear().mockResolvedValue([{
+      ...agent, summary: { workflow_name: "双声道转写", responses_model: "demo-model", tts_engine_name: null },
+    }]);
+    renderApp(api, "/voice-agents");
+    const card = await screen.findByRole("group", { name: agent.name });
+    expect(within(card).getByRole("link")).toHaveAttribute("href", "/voice-agents/agent-1/build");
+    expect(within(card).getByText("已发布")).toBeVisible();
+    expect(within(card).getByText(/更新$/)).toBeVisible();
+    expect(within(card).queryByText(/草稿绑定|demo-model|双声道转写|未配置/)).not.toBeInTheDocument();
+    expect(api.listVoiceAgents).toHaveBeenCalledExactlyOnceWith();
+    expect(api.getVoiceAgentDraft).not.toHaveBeenCalled();
+    expect(api.listAudioWorkflows).not.toHaveBeenCalled();
+    expect(api.listEngines).not.toHaveBeenCalled();
+
+    const search = screen.getByRole("searchbox", { name: "搜索语音智能体" });
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("未找到匹配的语音智能体")).toBeVisible();
+    expect(screen.queryByText("创建第一个语音智能体")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    fireEvent.contextMenu(screen.getByRole("group", { name: agent.name }), { clientX: 100, clientY: 120 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除" }));
+    expect(await screen.findByText("创建第一个语音智能体")).toBeVisible();
+    expect(api.deleteVoiceAgent).toHaveBeenCalledExactlyOnceWith(agent.id);
+    expect(api.listEngines).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the same context menu from the workflow card and its trailing actions", async () => {
+    const { api } = fakeApi();
+    const [first] = await api.listAudioWorkflows();
+    vi.mocked(api.listAudioWorkflows).mockResolvedValue([
+      first,
+      { ...first, id: "wf-2", slug: "meeting", name: "会议转写" },
+    ]);
+    const remove = vi.mocked(api.deleteAudioWorkflow).mockResolvedValue(undefined);
+    renderApp(api, "/audio-workflows");
+
+    const row = await screen.findByRole("link", { name: /会议转写/ });
+    const group = screen.getByRole("group", { name: "会议转写" });
+    row.focus();
+    fireEvent.contextMenu(row, { clientX: 200, clientY: 150 });
+    let menu = await screen.findByRole("menu", { name: "会议转写的操作" });
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => {
+      expect(menu).not.toBeInTheDocument();
+      expect(group).toHaveFocus();
+    });
+
+    fireEvent.contextMenu(within(group).getByRole("button", { name: "会议转写的更多操作" }), {
+      clientX: 400, clientY: 150,
+    });
+    menu = await screen.findByRole("menu", { name: "会议转写的操作" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "删除" }));
+
+    expect(await screen.findByText("已删除「会议转写」。")).toBeVisible();
+    expect(remove).toHaveBeenCalledExactlyOnceWith("wf-2");
+    expect(row).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /主语音图/ })).toBeVisible();
   });
 
   it("keeps the row locked during refresh and ignores a stale list response after deletion", async () => {
@@ -360,6 +474,10 @@ describe("typed audio workflow control plane", () => {
     expect(trigger).toHaveAttribute("aria-busy", "true");
     fireEvent.keyDown(trigger, { key: "Enter" });
     expect(screen.queryByRole("menuitem", { name: "删除" })).not.toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByRole("link", { name: /主语音图/ }), { clientX: 200, clientY: 150 });
+    const contextDelete = await screen.findByRole("menuitem", { name: "删除" });
+    expect(contextDelete).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(contextDelete);
     expect(deletion).toHaveBeenCalledTimes(1);
 
     await act(async () => { finishDelete(); });
@@ -431,9 +549,12 @@ describe("typed audio workflow control plane", () => {
     renderApp(api, "/audio-workflows");
     fireEvent.click(await screen.findByRole("button", { name: "新建语音工作流" }, { timeout: 5000 }));
     const templates = screen.getByRole("combobox", { name: "模板" });
-    expect(within(templates).getAllByRole("option")).toHaveLength(8);
-    expect(templates).toHaveValue("physical_asr");
-    fireEvent.change(templates, { target: { value: "meeting_streaming" } });
+    expect(templates).toHaveTextContent("物理 VAD + ASR（默认）");
+    const options = openChoices(templates).getAllByRole("option");
+    expect(options).toHaveLength(8);
+    fireEvent.keyDown(options[0], { key: "Escape" });
+    expect(templates).toBeInTheDocument();
+    choose(templates, "流式会议");
     expect(screen.getByText("持续识别说话人，保留语义轮次与分角色转写")).toBeVisible();
     fireEvent.change(screen.getByLabelText("名称"), { target: { value: "New Meeting" } });
     fireEvent.click(screen.getByRole("button", { name: "创建并编辑" }));
@@ -453,8 +574,7 @@ describe("typed audio workflow control plane", () => {
     renderApp(api, "/audio-workflows");
     fireEvent.click(await screen.findByRole("button", { name: "新建语音工作流" }, { timeout: 5000 }));
     const form = within(screen.getByRole("dialog", { name: "新建工作流" }));
-    fireEvent.change(form.getByRole("combobox", { name: "模板" }), { target: { value: "meeting_complete" } });
-    expect(form.getByRole("option", { name: "会议系统" })).toBeVisible();
+    choose(form.getByRole("combobox", { name: "模板" }), "会议系统");
     expect(form.queryByRole("group", { name: "执行方式" })).not.toBeInTheDocument();
     fireEvent.change(form.getByLabelText("名称"), { target: { value: "New Meeting" } });
     fireEvent.click(form.getByRole("button", { name: "创建并编辑" }));
@@ -472,8 +592,7 @@ describe("typed audio workflow control plane", () => {
     renderApp(api, "/audio-workflows");
     fireEvent.click(await screen.findByRole("button", { name: "新建语音工作流" }));
     const form = within(screen.getByRole("dialog", { name: "新建工作流" }));
-    expect(form.getByRole("option", { name: "会议系统-说话人分离" })).toBeVisible();
-    fireEvent.change(form.getByRole("combobox", { name: "模板" }), { target: { value: "meeting_system_diarization" } });
+    choose(form.getByRole("combobox", { name: "模板" }), "会议系统-说话人分离");
     expect(form.queryByRole("combobox", { name: "全局聚类" })).not.toBeInTheDocument();
     fireEvent.change(form.getByLabelText("名称"), { target: { value: "Duplex Meeting" } });
     fireEvent.click(form.getByRole("button", { name: "创建并编辑" }));
@@ -510,13 +629,13 @@ describe("typed audio workflow control plane", () => {
     createAudioWorkflow.mockRejectedValueOnce(new ApiError(400, "invalid_request", "Realtime model slug 已被其他资源使用: ai-meeting"));
     fireEvent.click(await screen.findByRole("button", { name: "新建语音工作流" }));
     const name = screen.getByLabelText("名称");
-    const slug = screen.getByLabelText("Slug 接入标识");
+    const slug = screen.getByLabelText("Slug");
     const template = screen.getByRole("combobox", { name: "模板" });
     const submit = screen.getByRole("button", { name: "创建并编辑" });
     fireEvent.change(name, { target: { value: "中文名称" } });
     expect(submit).toBeDisabled();
     expect(screen.getByText("名称无法生成英文 Slug，请手动填写")).toBeVisible();
-    fireEvent.change(template, { target: { value: "meeting_complete" } });
+    choose(template, "会议系统");
     expect(slug).toHaveValue("ai-meeting");
     fireEvent.click(submit);
     expect(submit).toBeDisabled();
@@ -534,22 +653,22 @@ describe("typed audio workflow control plane", () => {
     const { api } = fakeApi(); renderApp(api, "/audio-workflows");
     fireEvent.click(await screen.findByRole("button", { name: "新建语音工作流" }));
     const name = screen.getByLabelText("名称");
-    const slug = screen.getByLabelText("Slug 接入标识");
+    const slug = screen.getByLabelText("Slug");
     const template = screen.getByRole("combobox", { name: "模板" });
     fireEvent.change(name, { target: { value: "First Name" } });
     expect(slug).toHaveValue("first-name");
-    fireEvent.change(template, { target: { value: "meeting_complete" } });
+    choose(template, "会议系统");
     expect(slug).toHaveValue("ai-meeting");
-    fireEvent.change(template, { target: { value: "meeting_system_diarization" } });
+    choose(template, "会议系统-说话人分离");
     expect(slug).toHaveValue("ai-meeting-diarize");
-    fireEvent.change(template, { target: { value: "physical_asr" } });
+    choose(template, "物理 VAD + ASR（默认）");
     expect(slug).toHaveValue("first-name");
     fireEvent.change(slug, { target: { value: "custom-id" } });
     fireEvent.change(name, { target: { value: "Second Name" } });
-    fireEvent.change(template, { target: { value: "meeting_complete" } });
+    choose(template, "会议系统");
     expect(slug).toHaveValue("custom-id");
     fireEvent.change(slug, { target: { value: "" } });
-    fireEvent.change(template, { target: { value: "meeting_system_diarization" } });
+    choose(template, "会议系统-说话人分离");
     expect(slug).toHaveValue("");
     expect(screen.getByRole("button", { name: "创建并编辑" })).toBeDisabled();
   });
@@ -684,7 +803,7 @@ describe("typed audio workflow control plane", () => {
     openAdvancedSettings();
     fireEvent.click(screen.getByRole("checkbox", { name: "移除转写标点" }));
     fireEvent.keyDown(screen.getByRole("tab", { name: "基础配置" }), { key: "Enter" });
-    expect(screen.getByRole("combobox", { name: /^执行引擎/ })).toHaveValue("asr-1");
+    expect(screen.getByRole("combobox", { name: /^执行引擎/ })).toHaveTextContent("ASR-1 · healthy");
     openAdvancedSettings();
     expect(screen.getByRole("checkbox", { name: "移除转写标点" })).toBeChecked();
     fireEvent.click(screen.getByLabelText("节点 命名出口"));
@@ -704,11 +823,12 @@ describe("typed audio workflow control plane", () => {
     expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "添加出口" }));
     const dialog = screen.getByRole("dialog", { name: "添加命名出口" });
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "命名出口" }), { target: { value: "interim_transcript" } });
-    const sources = within(dialog).getByRole("combobox", { name: "来源端口" }) as HTMLSelectElement;
-    expect(sources.options).toHaveLength(2);
-    expect(sources.options[1].textContent).toContain("asr / transcripts");
-    fireEvent.change(sources, { target: { value: sources.options[1].value } });
+    choose(within(dialog).getByRole("combobox", { name: "命名出口" }), /interim_transcript/);
+    const sources = within(dialog).getByRole("combobox", { name: "来源端口" });
+    const options = openChoices(sources).getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]).toHaveTextContent("asr / transcripts");
+    fireEvent.keyDown(options[0], { key: "Enter" });
     fireEvent.click(within(dialog).getByRole("button", { name: "连接出口" }));
     expect(screen.queryByRole("dialog", { name: "添加命名出口" })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "添加出口" })).toHaveFocus());
@@ -751,16 +871,16 @@ describe("typed audio workflow control plane", () => {
     expect(asrNode).toHaveAttribute("data-node-state", "unconfigured");
 
     fireEvent.click(physicalNode);
-    fireEvent.change(screen.getByRole("combobox", { name: /^执行引擎/ }), { target: { value: "vad-1" } });
+    choose(screen.getByRole("combobox", { name: /^执行引擎/ }), "VAD-1 · healthy");
     await waitFor(() => expect(physicalNode).toHaveAttribute("data-node-state", "configured"));
 
     fireEvent.click(screen.getByRole("button", { name: "关闭节点配置" }));
     fireEvent.click(asrNode);
     const engineSelect = screen.getByRole("combobox", { name: /^执行引擎/ });
-    fireEvent.change(engineSelect, { target: { value: "asr-1" } });
+    choose(engineSelect, "ASR-1 · healthy");
     await waitFor(() => expect(asrNode).toHaveAttribute("data-node-state", "configured"));
 
-    fireEvent.change(engineSelect, { target: { value: "" } });
+    choose(engineSelect, "未绑定");
     await waitFor(() => expect(asrNode).toHaveAttribute("data-node-state", "unconfigured"));
     expect(saveAudioWorkflowDraft).not.toHaveBeenCalled();
     expect(api.validateAudioWorkflow).toHaveBeenCalledTimes(1);
@@ -852,10 +972,10 @@ describe("typed audio workflow control plane", () => {
     expect(screen.queryByLabelText(/^节点 streaming-denoise-/)).not.toBeInTheDocument();
     expect(screen.queryByText("有未保存修改")).not.toBeInTheDocument();
 
-    fireEvent.change(setup.getByRole("combobox", { name: /执行引擎/ }), { target: { value: "denoise-1" } });
+    choose(setup.getByRole("combobox", { name: /执行引擎/ }), "DENOISE-1 · healthy");
     const toggle = setup.getByRole("checkbox", { name: /混合原音与降噪音频/ });
     expect(toggle).not.toBeChecked();
-    expect(setup.getByRole("combobox", { name: "失败策略" })).toHaveValue("fail_open");
+    expect(setup.getByRole("combobox", { name: "失败策略" })).toHaveTextContent("fail_open");
 
     fireEvent.click(toggle);
     expect(setup.getByLabelText(/降噪音频权重/)).toHaveValue(0.5);
@@ -920,17 +1040,17 @@ describe("typed audio workflow control plane", () => {
       fireEvent.click(await screen.findByRole("button", { name: label }, { timeout: 8_000 }));
       const setup = within(await screen.findByRole("dialog", { name: `配置${label}` }));
       const execution = setup.getByRole("combobox", { name: "执行方式" });
-      expect(execution).toHaveValue("engine");
-      fireEvent.change(execution, { target: { value: "dummy" } });
+      expect(execution).toHaveTextContent("外部推理引擎");
+      choose(execution, "内置单说话人（Dummy）");
       expect(setup.getByText("将所有片段归为同一位说话人（ID 0）。")).toBeVisible();
       expect(setup.queryByRole("combobox", { name: /^执行引擎/ })).not.toBeInTheDocument();
       fireEvent.click(setup.getByRole("button", { name: "添加到画布" }));
       const inspector = within(await screen.findByLabelText("节点配置面板"));
       const selectedExecution = inspector.getByRole("combobox", { name: "执行方式" });
-      expect(selectedExecution).toHaveValue("dummy");
-      fireEvent.change(selectedExecution, { target: { value: "engine" } });
-      expect(inspector.getByRole("combobox", { name: /^执行引擎/ })).toHaveValue("");
-      fireEvent.change(selectedExecution, { target: { value: "dummy" } });
+      expect(selectedExecution).toHaveTextContent("内置单说话人（Dummy）");
+      choose(selectedExecution, "外部推理引擎");
+      expect(inspector.getByRole("combobox", { name: /^执行引擎/ })).toHaveTextContent("未绑定");
+      choose(selectedExecution, "内置单说话人（Dummy）");
       fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
       await waitFor(() => {
         const saved = saveAudioWorkflowDraft.mock.calls.at(-1)?.[1] as AudioWorkflowDocument;
@@ -942,7 +1062,7 @@ describe("typed audio workflow control plane", () => {
   it("restores the node search on return and discards setup edits on Escape", async () => {
     const { api, saveAudioWorkflowDraft } = fakeApi();
     renderApp(api, "/audio-workflows/wf-1?tab=build");
-    const search = await screen.findByRole("textbox", { name: "搜索节点" }, { timeout: 8_000 });
+    const search = await screen.findByRole("searchbox", { name: "搜索节点" }, { timeout: 8_000 });
     fireEvent.change(search, { target: { value: "asr" } });
     const choice = await screen.findByRole("button", { name: "语音识别" });
     fireEvent.click(choice);
@@ -1018,7 +1138,7 @@ describe("typed audio workflow control plane", () => {
     fireEvent.change(screen.getByLabelText(/语音尾部保留/), { target: { value: "0.6" } });
     fireEvent.click(await screen.findByLabelText("节点 streaming-speaker-diarization"));
     openAdvancedSettings();
-    fireEvent.change(screen.getByLabelText("输入缓冲（毫秒）"), { target: { value: "640" } });
+    choose(screen.getByLabelText("输入缓冲（毫秒）"), "640");
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
     await waitFor(() => {
       const saved = saveAudioWorkflowDraft.mock.calls.at(-1)?.[1] as AudioWorkflowDocument;
@@ -1085,12 +1205,13 @@ describe("typed audio workflow control plane", () => {
     fireEvent.click(await screen.findByRole("button", { name: "会议系统" }));
     fireEvent.click(screen.getByRole("button", { name: "确认应用" }));
     fireEvent.click(await screen.findByLabelText("节点 speaker-clustering"));
-    fireEvent.change(screen.getByRole("combobox", { name: "执行方式" }), { target: { value: "engine" } });
+    choose(screen.getByRole("combobox", { name: "执行方式" }), "外部推理引擎");
 
     openAdvancedSettings();
-    const algorithm = screen.getByRole("combobox", { name: "聚类算法" }) as HTMLSelectElement;
-    expect(algorithm).toHaveValue("hdbscan");
-    expect(algorithm.options).toHaveLength(1);
+    const algorithm = screen.getByRole("combobox", { name: "聚类算法" });
+    expect(algorithm).toHaveTextContent("HDBSCAN");
+    expect(openChoices(algorithm).getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
     expect(screen.getByText("HDBSCAN 参数模板")).toBeVisible();
     expect(screen.getByLabelText(/最小簇大小/)).toHaveValue(2);
     expect(screen.getByLabelText(/最小样本数/)).toHaveValue(2);
@@ -1165,7 +1286,7 @@ describe("typed audio workflow control plane", () => {
       const publish = await screen.findByRole("link", { name: "发布" }, { timeout: 10_000 });
       expect(await screen.findByRole("button", { name: "校验" })).toBeEnabled();
       expect(publish).toHaveAttribute("href", "/audio-workflows/wf-1?tab=access#publish-draft");
-      expect(publish).toHaveClass("primary-button");
+      expect(publish).toHaveClass("mi-primary");
       expect(screen.getByRole("link", { name: "主语音图" })).toHaveAttribute("href", "/audio-workflows/wf-1");
       expect(screen.getByRole("link", { name: /工作流详情/ })).toHaveAttribute("href", "/audio-workflows/wf-1");
       expect(screen.queryByRole("link", { name: /测试控制台/ })).not.toBeInTheDocument();
@@ -1290,7 +1411,7 @@ describe("typed audio workflow control plane", () => {
     fireEvent.click(screen.getByRole("link", { name: /测试/ }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "编译并发布" })).not.toBeInTheDocument());
     expect(screen.queryByLabelText("测试 model")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "WSS" })).toHaveClass("active");
+    expect(screen.getByRole("button", { name: "WSS" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "WSS" })).toBeEnabled();
     expect(screen.getByRole("checkbox", { name: "启用 AHA 扩展协议" })).not.toBeChecked();
   });
@@ -1430,11 +1551,14 @@ describe("typed audio workflow control plane", () => {
       fireEvent.click(await screen.findByLabelText("节点 Responses"));
       const model = screen.getByRole("combobox", { name: "模型" });
       fireEvent.change(model, { target: { value: "unsaved-model" } });
+      fireEvent.click(screen.getByRole("button", { name: "关闭节点配置" }));
       const discard = screen.getByRole("button", { name: "放弃更改" });
       expect(discard.closest(".build-draft-toolbar-status")).not.toBeNull();
       fireEvent.click(discard);
       fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "确认放弃" }));
-      await waitFor(() => expect(model).toHaveValue("deepseek-chat"));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      fireEvent.click(screen.getByLabelText("节点 Responses"));
+      expect(screen.getByRole("combobox", { name: "模型" })).toHaveValue("deepseek-chat");
       expect(saveVoiceAgentDraft).not.toHaveBeenCalled();
       expect(screen.getByRole("region", { name: "语音智能体构建画布" })).toBeVisible();
     } finally {
@@ -1468,12 +1592,12 @@ describe("typed audio workflow control plane", () => {
     fireEvent.click(screen.getByRole("button", { name: "确认应用" }));
 
     fireEvent.click(screen.getByRole("link", { name: "概览" }));
-    expect(await screen.findByRole("alertdialog", { name: "还有未保存的修改" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "还有未保存的修改" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
 
     const access = within(screen.getByRole("navigation", { name: "工作流页面" })).getByRole("link", { name: /接入/ });
     fireEvent.click(access);
-    expect(await screen.findByRole("alertdialog", { name: "还有未保存的修改" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "还有未保存的修改" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
     expect(screen.getByRole("region", { name: "语音工作流画布" })).toBeVisible();
 
@@ -1503,7 +1627,7 @@ describe("typed audio workflow control plane", () => {
       expect(saveAudioWorkflowDraft).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole("link", { name: /工作流列表/ }));
-      expect(await screen.findByRole("alertdialog", { name: "还有未保存的修改" })).toBeVisible();
+      expect(await screen.findByRole("dialog", { name: "还有未保存的修改" })).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
       const save = screen.getByRole("button", { name: "保存草稿" });
       expect(save).toBeEnabled();
@@ -1562,8 +1686,8 @@ describe("typed audio workflow control plane", () => {
     for (const id of ["speaker-diarization", "speaker-clustering"]) {
       fireEvent.click(await screen.findByLabelText(`节点 ${id}`));
       const execution = screen.getByRole("combobox", { name: "执行方式" });
-      expect(execution).toHaveValue("dummy");
-      fireEvent.change(execution, { target: { value: "engine" } });
+      expect(execution).toHaveTextContent("内置单说话人（Dummy）");
+      choose(execution, "外部推理引擎");
     }
     expect(saveAudioWorkflowDraft).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
@@ -1603,6 +1727,18 @@ describe("typed audio workflow control plane", () => {
     expect(await screen.findByText("人工连通性校验通过")).toBeVisible();
   });
 
+  it("offers AHA WebSocket alongside UxSpeech when registering ASR", async () => {
+    const { api } = fakeApi();
+    renderApp(api, "/engines");
+    await screen.findByRole("link", { name: "VAD-1" });
+    fireEvent.click(screen.getByRole("button", { name: "注册引擎" }));
+    choose(screen.getByRole("combobox", { name: "处理能力" }), "语音识别");
+    choose(screen.getByRole("combobox", { name: "接入接口" }), "AHA Realtime · WebSocket");
+    expect(screen.getByPlaceholderText("ws://127.0.0.1:50052")).toBeVisible();
+    choose(screen.getByRole("combobox", { name: "接入接口" }), "UxSpeech · gRPC");
+    expect(screen.getByPlaceholderText("127.0.0.1:50051")).toBeVisible();
+  });
+
   it("fills a new engine slug from its name and preserves a manual override", async () => {
     const { api } = fakeApi(); renderApp(api, "/engines");
     await screen.findByRole("link", { name: "VAD-1" });
@@ -1621,7 +1757,7 @@ describe("typed audio workflow control plane", () => {
     const detail = await screen.findByRole("region", { name: "引擎详情" });
     await waitFor(() => expect(within(detail).getByRole("button", { name: "停用" })).toBeEnabled());
     fireEvent.click(within(detail).getByRole("button", { name: "停用" }));
-    expect(await screen.findByRole("alertdialog", { name: "停用引擎？" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "停用引擎？" })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("button", { name: "确认停用" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "确认停用" }));
     await waitFor(() => expect(api.updateEngine).toHaveBeenCalledWith("vad-1", { enabled: false }));
@@ -1650,8 +1786,8 @@ describe("typed audio workflow control plane", () => {
     const detail = await screen.findByRole("region", { name: "引擎详情" });
     await waitFor(() => expect(within(detail).getByRole("button", { name: "停用" })).toBeEnabled());
     fireEvent.click(within(detail).getByRole("button", { name: "停用" }));
-    expect(await screen.findByRole("alertdialog", { name: "当前不能停用引擎" })).toBeVisible();
-    expect(within(screen.getByRole("alertdialog")).getByText("主语音图 草稿")).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "当前不能停用引擎" })).toBeVisible();
+    expect(within(screen.getByRole("dialog", { name: "当前不能停用引擎" })).getByText("主语音图 草稿")).toBeVisible();
     expect(screen.queryByRole("button", { name: "确认停用" })).not.toBeInTheDocument();
   });
 

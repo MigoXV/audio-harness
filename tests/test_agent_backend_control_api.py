@@ -32,7 +32,6 @@ async def control_plane(tmp_path):
     await host.capacity.apply(capacity)
     await host.audio_workflows.initialize()
     await host.voice_agents.initialize()
-    await host.realtime_routes.initialize()
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=host.http_app),
         base_url="http://test",

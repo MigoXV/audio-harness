@@ -1,4 +1,7 @@
+import { Button, Field, TextField } from "@eacsu/mina-ui";
 import { useEffect, useState } from "react";
+
+import { ChoiceField } from "./ChoiceField";
 
 import { errorMessage } from "../api/client";
 import type {
@@ -55,17 +58,110 @@ export function AgentBackendBindingFields({ api, backends, definition, contextPr
   const presets = activeCapabilities?.presets ?? [];
   const activeCapabilityError = capabilityError?.backendId === backendId ? capabilityError.message : null;
 
-  return <section className="full-span agent-backend-binding">
-    <div className="nested-heading"><div><h3>Agent Backend（可选）</h3><p>Responses 仍负责语音工作流；绑定后可把执行任务委派给 DSH。</p></div>{binding && <span className={`status-chip engine-${selected?.status ?? "unknown"}`}>{selected ? `${selected.name} · ${selected.status}` : "后端不存在"}</span>}</div>
-    <div className="form-grid two-columns">
-      <label className="full-span"><span>智能体后端</span><select value={binding?.backend_id ?? ""} onChange={(event) => {
-        const backendId = event.target.value;
-        onChange({ ...definition, schema_version: 2, agent_backend: backendId ? createAgentBackendBinding(backendId) : null });
-      }}><option value="">不绑定（Responses-only）</option>{backends.filter((item) => item.enabled).map((backend) => <option key={backend.id} value={backend.id}>{backend.name} · {backend.protocol} · {backend.status}</option>)}</select></label>
-      {binding && <><label className="full-span"><span>DSH 工作目录（绝对路径）</span><input value={binding.cwd} onChange={(event) => changeBinding({ cwd: event.target.value })} placeholder="/workspace/project" /><small>路径由远端 DSH 容器解释，不是 Audio Harness 容器路径。{activeCapabilities?.cwd && <> DSH 默认：<button type="button" className="text-button" onClick={() => changeBinding({ cwd: activeCapabilities.cwd })}>{activeCapabilities.cwd}</button></>}</small></label><label><span>Agent preset</span><select value={binding.agent_preset} onChange={(event) => changeBinding({ agent_preset: event.target.value })}>{presets.length === 0 && <option value={binding.agent_preset}>{binding.agent_preset}</option>}{presets.map((preset) => <option key={preset} value={preset}>{preset}</option>)}</select></label><label><span>任务超时（秒）</span><input type="number" min="1" max="86400" value={binding.task_timeout_seconds} onChange={(event) => changeBinding({ task_timeout_seconds: Number(event.target.value) })} /></label><label><span>审批/提问超时（秒）</span><input type="number" min="1" max="3600" value={binding.interaction_timeout_seconds} onChange={(event) => changeBinding({ interaction_timeout_seconds: Number(event.target.value) })} /></label><label className="full-span"><span>协调器指令</span><textarea value={binding.coordinator_instructions} onChange={(event) => changeBinding({ coordinator_instructions: event.target.value })} placeholder="补充何时委派、哪些任务必须先确认等规则。" /></label></>}
-    </div>
-    {activeCapabilityError && <div className="alert alert-warning">{activeCapabilityError}</div>}
-    {activeCapabilities && <p className="backend-capability-summary">DSH {activeCapabilities.provider} / {activeCapabilities.model} · {activeCapabilities.plugins.filter((plugin) => plugin.enabled).length} 个已启用插件 · backend r{activeCapabilities.backend_revision}</p>}
-    {binding && <section className="agent-backend-context-preview"><h4>自动注入的系统上下文</h4><p>该内容由服务端在发布时冻结，Responses 与协调器都会使用；运行时仅额外叠加会话状态。</p>{contextPreview ? <pre>{contextPreview}</pre> : <p className="empty-copy">保存草稿后生成预览。</p>}{contextPreviewStale && <small>草稿包含未保存修改；请保存后刷新此预览。</small>}</section>}
-  </section>;
+  return (
+    <section className="full-span agent-backend-binding">
+      <div className="nested-heading">
+        <div>
+          <h3>Agent Backend（可选）</h3>
+          <p>Responses 仍负责语音工作流；绑定后可把执行任务委派给 DSH。</p>
+        </div>
+        {binding && (
+          <span className={`status-chip engine-${selected?.status ?? "unknown"}`}>
+            {selected ? `${selected.name} · ${selected.status}` : "后端不存在"}
+          </span>
+        )}
+      </div>
+      <div className="form-grid two-columns">
+        <ChoiceField
+          label="智能体后端"
+          className="full-span"
+          emptyLabel="不绑定（Responses-only）"
+          value={binding?.backend_id ?? ""}
+          options={backends
+            .filter((item) => item.enabled)
+            .map((item) => ({ value: item.id, label: [item.name, item.protocol, item.status].join(" · ") }))}
+          onValueChange={(next) => {
+            const backendId = next;
+            onChange({ ...definition, schema_version: 2, agent_backend: backendId ? createAgentBackendBinding(backendId) : null });
+          }}
+        />
+        {binding && (
+          <>
+            <TextField
+              label="DSH 工作目录（绝对路径）"
+              fieldClassName="full-span"
+              description={
+                <>
+                  {" "}
+                  路径由远端 DSH 容器解释，不是 Audio Harness 容器路径。
+                  {activeCapabilities?.cwd && (
+                    <>
+                      {" "}
+                      DSH 默认：
+                      <Button variant="ghost" type="button" onClick={() => changeBinding({ cwd: activeCapabilities.cwd })}>
+                        {activeCapabilities.cwd}
+                      </Button>
+                    </>
+                  )}
+                </>
+              }
+              value={binding.cwd}
+              onChange={(event) => changeBinding({ cwd: event.target.value })}
+              placeholder="/workspace/project"
+            />
+            <ChoiceField
+              label="Agent preset"
+              value={binding.agent_preset}
+              options={(presets.length ? presets : [binding.agent_preset]).map((value) => ({ value, label: value }))}
+              onValueChange={(next) => changeBinding({ agent_preset: next })}
+            />
+            <TextField
+              label="任务超时（秒）"
+              type="number"
+              min="1"
+              max="86400"
+              value={binding.task_timeout_seconds}
+              onChange={(event) => changeBinding({ task_timeout_seconds: Number(event.target.value) })}
+            />
+            <TextField
+              label="审批/提问超时（秒）"
+              type="number"
+              min="1"
+              max="3600"
+              value={binding.interaction_timeout_seconds}
+              onChange={(event) => changeBinding({ interaction_timeout_seconds: Number(event.target.value) })}
+            />
+            <Field
+              label="协调器指令"
+              className="full-span"
+              renderControl={(control) => (
+                <textarea
+                  {...control}
+                  value={binding.coordinator_instructions}
+                  onChange={(event) => changeBinding({ coordinator_instructions: event.target.value })}
+                  placeholder="补充何时委派、哪些任务必须先确认等规则。"
+                />
+              )}
+            />
+          </>
+        )}
+      </div>
+      {activeCapabilityError && <div className="alert alert-warning">{activeCapabilityError}</div>}
+      {activeCapabilities && (
+        <p className="backend-capability-summary">
+          DSH {activeCapabilities.provider} / {activeCapabilities.model} ·{" "}
+          {activeCapabilities.plugins.filter((plugin) => plugin.enabled).length} 个已启用插件 · backend r
+          {activeCapabilities.backend_revision}
+        </p>
+      )}
+      {binding && (
+        <section className="agent-backend-context-preview">
+          <h4>自动注入的系统上下文</h4>
+          <p>该内容由服务端在发布时冻结，Responses 与协调器都会使用；运行时仅额外叠加会话状态。</p>
+          {contextPreview ? <pre>{contextPreview}</pre> : <p className="empty-copy">保存草稿后生成预览。</p>}
+          {contextPreviewStale && <small>草稿包含未保存修改；请保存后刷新此预览。</small>}
+        </section>
+      )}
+    </section>
+  );
 }

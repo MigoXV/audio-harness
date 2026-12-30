@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import Field
 
 from audio_harness.schemas.base import StrictSchema
-from audio_harness.voice_agents.models import VoiceAgentDefinition
+from audio_harness.voice_agents.models import VoiceAgentBindings, VoiceAgentDefinition
 
 
 class VoiceAgentCreate(StrictSchema):
@@ -24,6 +24,10 @@ class VoiceAgentRead(StrictSchema):
     active_revision: int | None
     created_at: datetime
     updated_at: datetime
+
+
+class VoiceAgentListItemRead(VoiceAgentRead):
+    summary: VoiceAgentBindings | None = None
 
 
 class VoiceAgentPatch(StrictSchema):

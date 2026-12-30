@@ -1,4 +1,7 @@
+import { Button, ConfirmDialog } from "@eacsu/mina-ui";
 import { useState } from "react";
+
+import { ChoiceField } from "./ChoiceField";
 
 const TEMPLATES = [
   {
@@ -15,21 +18,25 @@ interface Props {
 
 export function VoiceAgentPromptTemplates({ currentInstructions, onApply }: Props) {
   const [selected, setSelected] = useState(TEMPLATES[0].id);
-  const apply = () => {
-    const template = TEMPLATES.find((item) => item.id === selected)!;
-    if (
-      currentInstructions.trim()
-      && !window.confirm("当前系统指令不为空，确认使用模板替换吗？")
-    ) return;
-    onApply(template.instructions);
-  };
-  return <label className="full-span">
-    <span>提示词模板</span>
-    <div className="tag-editor">
-      <select value={selected} onChange={(event) => setSelected(event.target.value as typeof selected)}>
-        {TEMPLATES.map((template) => <option value={template.id} key={template.id}>{template.name}</option>)}
-      </select>
-      <button type="button" className="secondary-button" onClick={apply}>应用模板</button>
+  const [confirm, setConfirm] = useState(false);
+  const apply = () => onApply(TEMPLATES.find(item => item.id === selected)!.instructions);
+  return (
+    <div className="tag-editor full-span">
+      <ChoiceField
+        label="提示词模板"
+        value={selected}
+        options={TEMPLATES.map((item) => ({ value: item.id, label: item.name }))}
+        onValueChange={(next) => setSelected(next as typeof selected)}
+      />
+      <Button onClick={() => (currentInstructions.trim() ? setConfirm(true) : apply())}>应用模板</Button>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="替换系统指令？"
+        description="当前系统指令不为空，确认使用模板替换吗？"
+        onConfirm={apply}
+        confirmLabel="替换"
+      />
     </div>
-  </label>;
+  );
 }

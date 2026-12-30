@@ -11,7 +11,7 @@ from typing import Any, Literal, cast
 
 from audio_harness.errors import CapacityExceededError
 from audio_harness.inferencers.types import Inferencer
-from audio_harness.inferencers.asr.base import AsrInferencer
+from audio_harness.inferencers.asr.base import AsrInferencer, PromptDefault
 from audio_harness.inferencers.vad.base import VadInferencer
 from audio_harness.inferencers.embedding.base import EngineFeatureInferencer
 from audio_harness.inferencers.embedding.dummy import DummyClusteringInferencer
@@ -627,7 +627,7 @@ class AudioWorkflowRuntime:
                     router,
                 )
             elif node.spec.kind == "vector_search":
-                await self._vector_search(node_id, node, router)
+                await self._vector_search(node_id, node, request, router)
             elif node.spec.kind == "speaker_filter":
                 await self._speaker_filter(node_id, node, request, router)
             else:
@@ -830,6 +830,12 @@ class AudioWorkflowRuntime:
         best_effort: bool,
     ) -> None:
         definition = cast(AsrNode, node.definition)
+        recognition = request.recognition
+        if node_id not in self._plan.definition.formal_asr_ids:
+            # 旧版在线节点也可能存有从主转写复制的默认值。
+            recognition = recognition._replace(soft_prompt=None)
+        elif recognition.soft_prompt is PromptDefault.INHERIT:
+            recognition = recognition._replace(soft_prompt=definition.config.soft_prompt)
         inferencer = self._asr_inferencers[node_id]
         source_states: dict[str, _SourceTranscriptState] = {}
         async for item in _items(router.input(node_id, "segments")):
@@ -892,7 +898,7 @@ class AudioWorkflowRuntime:
                             start_sample=candidate.start_sample,
                             end_sample=candidate.end_sample,
                             turn_completed=candidate.turn_completed,
-                            options=request.recognition,
+                            options=recognition,
                         ):
                             if definition.config.remove_punctuation:
                                 result = result._replace(
@@ -1033,7 +1039,7 @@ class AudioWorkflowRuntime:
                         start_sample=candidate.start_sample,
                         end_sample=candidate.end_sample,
                         turn_completed=candidate.turn_completed,
-                        options=request.recognition,
+                        options=recognition,
                     ):
                         if definition.config.remove_punctuation:
                             result = result._replace(
@@ -1146,8 +1152,23 @@ class AudioWorkflowRuntime:
         async for port, payload in session.run(candidates()):
             await router.emit(node_id, port, payload)
 
-    async def _vector_search(self, node_id: str, node: CompiledAudioNode, router: _EdgeRouter) -> None:
+    async def _vector_search(
+        self, node_id: str, node: CompiledAudioNode, request: AudioInferenceRequest, router: _EdgeRouter,
+    ) -> None:
         definition = cast(VectorSearchNode, node.definition)
+        if definition.config.execution == "dummy":
+            async for item in _items(router.input(node_id, "segments")):
+                candidate = cast(_SegmentCandidate, item)
+                await router.emit(node_id, "results", VectorSearchResult(
+                    start_sample=candidate.start_sample,
+                    end_sample=candidate.end_sample,
+                    sample_rate=request.recognition.sample_rate,
+                    collection_name=definition.config.collection_name,
+                    vector_name=definition.config.vector_name,
+                    groups=(),
+                    latency_ms=0.0,
+                ))
+            return
         async for item in _items(router.input(node_id, "embeddings")):
             embedded = cast(AudioEmbeddingResult, item)
             started = time.monotonic()

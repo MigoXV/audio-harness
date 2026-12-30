@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from time import perf_counter
 from typing import Any, Mapping
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from sqlalchemy import func, or_, select
@@ -116,6 +117,19 @@ class EngineValidationResult:
     latency_ms: float | None = None
 
 
+def _valid_url(value: object, schemes: set[str]) -> bool:
+    if not isinstance(value, str) or len(value) > 500 or any(c.isspace() for c in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return bool(
+            url.scheme in schemes and url.hostname and not url.fragment and url.port != 0
+            and url.username is None and url.password is None
+        )
+    except ValueError:
+        return False
+
+
 class EngineCatalog:
     _RUNTIME_FIELDS = {
         "api",
@@ -141,7 +155,7 @@ class EngineCatalog:
     def _validate_asset_shape(asset: EngineAssetData) -> None:
         expected_apis = {
             EngineKind.DENOISE: EngineApi.UX_DENOISE,
-            EngineKind.ASR: EngineApi.UX_SPEECH,
+            EngineKind.ASR: (EngineApi.UX_SPEECH, EngineApi.AHA_REALTIME_ASR),
             EngineKind.VAD: EngineApi.UX_VAD,
             EngineKind.LLM: EngineApi.RESPONSES,
             EngineKind.TTS: EngineApi.QWEN_TTS_DUPLEX,
@@ -162,6 +176,7 @@ class EngineCatalog:
             )
         expected_protocol = {
             EngineApi.RESPONSES: EngineProtocol.HTTPS,
+            EngineApi.AHA_REALTIME_ASR: EngineProtocol.WEBSOCKET,
             EngineApi.DUMMY_DIARIZE: EngineProtocol.DUMMY,
             EngineApi.DUMMY_CLUSTERING: EngineProtocol.DUMMY,
         }.get(asset.api, EngineProtocol.GRPC)
@@ -171,6 +186,16 @@ class EngineCatalog:
                 f"{asset.api.value} 资产必须使用 "
                 f"{expected_protocol.value} 协议"
             )
+        if asset.api is EngineApi.AHA_REALTIME_ASR:
+            if not _valid_url(asset.target, {"ws", "wss"}):
+                raise EngineShapeError("target", "请填写不含凭证的 ws:// 或 wss:// 地址")
+        if "soft_prompt_base_url" in asset.details:
+            if asset.api is not EngineApi.UX_SPEECH or not _valid_url(
+                asset.details["soft_prompt_base_url"], {"http", "https"}
+            ):
+                raise EngineShapeError(
+                    "details.soft_prompt_base_url", "仅 UxSpeech 可关联不含凭证的 HTTP(S) 管理地址"
+                )
         if asset.api is EngineApi.RESPONSES:
             if not asset.api_key and not asset.credential_env:
                 raise EngineShapeError(

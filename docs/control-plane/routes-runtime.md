@@ -1,36 +1,14 @@
-# Realtime Route、运行设置与健康状态
+# Realtime 模型、运行设置与健康状态
 
-## Realtime Route
+## 已发布模型
 
-Route 将客户端可见 `model` 映射到已激活的 Audio Workflow 或 Voice Agent。
+<!-- API: GET /v1/models -->
 
-| 方法和路径 | 请求 | 成功响应 |
-| --- | --- | --- |
-| `GET /api/v1/realtime-routes` | 无 | 全部 Route |
-| `GET /api/v1/realtime-routes/{model}` | model | Route |
-| `PUT /api/v1/realtime-routes/{model}` | `RealtimeRouteUpsert` | 创建或更新 Route |
-| `DELETE /api/v1/realtime-routes/{model}` | 无 | `204` |
-
-<!-- API: GET /api/v1/realtime-routes -->
-<!-- API: GET /api/v1/realtime-routes/{model} -->
-<!-- API: PUT /api/v1/realtime-routes/{model} -->
-<!-- API: DELETE /api/v1/realtime-routes/{model} -->
+`GET /v1/models` 返回 OpenAI 兼容的模型列表。每项的 `id` 是已发布语音工作流或语音智能体的 Slug。草稿不会影响当前已发布的版本。使用 `intent=transcription` 时在首个 `session.update` 中指定工作流 Slug，连接语音智能体时在地址中传入 `model`。
 
 ```bash
-curl -sS -X PUT http://localhost:8000/api/v1/realtime-routes/meeting-agent \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "model":"meeting-agent",
-    "target_type":"voice_agent",
-    "target_id":"agent_xxx",
-    "visibility":"public",
-    "replace_existing":false
-  }'
+curl -sS http://localhost:8000/v1/models
 ```
-
-路径 model 必须等于 body model，格式为小写字母/数字开头，后续可含 `._-`，最长 100。`target_type` 为 `audio_workflow` 或 `voice_agent`；`visibility` 为 `public` 或 `internal`。Realtime 数据面只能使用 public 且目标已激活的 Route。
-
-已存在 model 指向不同目标时，默认返回 `409 realtime_route_conflict`，`details` 给出当前目标。用户确认后重发 `replace_existing=true`。更新 Route 不迁移已建立会话。
 
 ## Workflow 运行设置
 
@@ -72,6 +50,6 @@ curl -sS -X PUT http://localhost:8000/api/v1/realtime-routes/meeting-agent \
 <!-- API: GET /api/v1/health/live -->
 <!-- API: GET /api/v1/health/ready -->
 
-根路径 `/health/live` 和 `/health/ready` 也存在，但为了不重复，未放进 OpenAPI。Kubernetes liveness 使用 live；readiness 使用 ready；管理控制台使用 overview 展示未配置的 Realtime 路由。
+根路径 `/health/live` 和 `/health/ready` 也存在，但为了不重复，未放进 OpenAPI。Kubernetes liveness 使用 live；readiness 使用 ready；管理控制台使用 overview 展示尚未发布模型的状态。
 
 `RuntimeIssueRead` 包含稳定 `code`、`severity=warning|error`、`scope=control_plane|realtime`、消息和可选 resource ID。自动化应根据 code/state 决策，不解析中文 message。

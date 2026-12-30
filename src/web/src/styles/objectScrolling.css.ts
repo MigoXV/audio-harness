@@ -6,25 +6,6 @@ const desktop = "screen and (min-width: 1101px)";
 globalStyle(".object-list-page.workspace-page, .voice-agent-create-page.workspace-page", {
   "@media": { [desktop]: { paddingBottom: vars.space.x6 } },
 });
-globalStyle(".object-list-page .object-list-panel .workflow-row", {
-  paddingInline: vars.space.x3,
-  "@media": { "screen and (max-width: 700px)": { gridTemplateColumns: "minmax(0, 1.35fr) minmax(0, 1fr) 32px" } },
-});
-globalStyle(".object-list-panel .table-header", {
-  position: "sticky", top: "var(--app-topbar-height)", zIndex: 1, background: "var(--app-shell-background)",
-});
-globalStyle(".object-record-link", {
-  gridColumn: "1 / -2", display: "grid", gridTemplateColumns: "subgrid", alignItems: "center", alignSelf: "stretch", textDecoration: "none",
-});
-globalStyle(".object-list-panel .workflow-row > span, .object-record-link > span", { minWidth: 0, overflowWrap: "anywhere" });
-globalStyle(".object-record-link > span:nth-child(n+3)", { "@media": { "screen and (max-width: 700px)": { display: "none" } } });
-globalStyle(".object-records > .workflow-row", { position: "relative" });
-globalStyle(".object-record-link::after", { content: "''", position: "absolute", inset: 0 });
-globalStyle(".object-records .row-delete-menu-trigger", { position: "relative" });
-globalStyle(".object-records > .workflow-row:hover", { background: vars.color.hover });
-globalStyle(".object-record-link:focus-visible", {
-  outline: `2px solid ${vars.color.focus}`, outlineOffset: -2,
-});
 globalStyle(".object-operation-message", { flexShrink: 0, marginBottom: vars.space.x2, color: vars.color.text });
 const sectionPage = ":is(.workflow-section-page, .agent-section-page)";
 globalStyle(`.workspace-page.workflow-detail-page${sectionPage}`, {
@@ -36,7 +17,7 @@ globalStyle(`${sectionPage} .workflow-detail-layout > .workbench-sidebar`, {
 });
 globalStyle(`${sectionPage} .workbench-sidebar-body`, { flex: 1, height: "auto", overflow: "visible" });
 
-const themedScrollers = ":is(html, .ec-drawer-body, .ec-confirm, .workflow-section-page .object-history-content .object-records)";
+const themedScrollers = ":is(html, .workflow-section-page .object-history-content .object-records)";
 const themedScrollbars = "screen and (forced-colors: none)";
 
 // 支持滚动条伪元素时用它控制尺寸和箭头，其余浏览器用标准属性。
@@ -85,3 +66,6 @@ globalStyle(".agent-workbench .agent-sidebar-content", { "@media": { [shortDeskt
 globalStyle(".audio-builder .agent-object-context", { "@media": { [shortDesktop]: { maxHeight: "min(40dvh, max(96px, calc(100dvh - 420px)))" } } });
 globalStyle(".agent-workbench .builder-back-link", { "@media": { [shortDesktop]: { marginBottom: 16 } } });
 globalStyle(".agent-sidebar-content > .agent-node-library", { "@media": { [shortDesktop]: { marginTop: 16 } } });
+globalStyle(".object-records .revision-row", {
+  "@media": { "screen and (max-width: 700px)": { gridTemplateColumns: "minmax(0, 1fr)", alignItems: "start", justifyItems: "start" } },
+});

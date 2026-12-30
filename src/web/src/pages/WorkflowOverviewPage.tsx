@@ -1,3 +1,4 @@
+import { Button, Loading } from "@eacsu/mina-ui";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -38,27 +39,61 @@ export function WorkflowOverview({ api, draft, refreshVersion }: { api: AudioHar
     setCopyFeedback({ slug, label });
   };
 
-  return <div className="workflow-overview-body"><div className="workflow-overview-content">
-      {draft.description && <p>{draft.description}</p>}
-      <dl className="workflow-overview-facts">
-        <div><dt>Slug</dt><dd><code>{draft.slug}</code><button type="button" className="text-button" aria-label="复制 Slug" onClick={() => void copySlug(draft.slug)}>复制</button>
-          <span aria-live="polite">{copyFeedback?.slug === draft.slug ? copyFeedback.label : ""}</span>
-        </dd></div>
-        <div><dt>发布状态</dt><dd><span className={`status-chip ${activeRevision === null ? "status-unpublished" : "status-published_healthy"}`}>{activeRevision === null ? "未发布" : "已发布"}</span></dd></div>
-        <div><dt>草稿修订</dt><dd>r{draft.revision}</dd></div>
-        <div><dt>活动版本</dt><dd>{activeRevision === null ? "—" : `v${activeQuery.data?.revision ?? activeRevision}`}</dd></div>
-      </dl>
-      <section className="workflow-overview-preview" aria-labelledby="workflow-overview-preview-title">
-        <header>
-          <h2 id="workflow-overview-preview-title">流程预览</h2>
-          <span>{versionLabel}</span>
-        </header>
-        {previewError ? <div className="alert alert-error" role="alert">{errorMessage(previewError, "流程预览读取失败。")}
-          <button type="button" className="text-button" onClick={retryPreview}>重试</button>
-        </div> : !graph || (graph.nodes.length > 0 && !typesQuery.data)
-          ? <div className="empty-state" role="status">正在加载流程预览…</div>
-          : graph.nodes.length === 0 ? <div className="empty-state">此版本暂无处理节点。</div>
-            : typesQuery.data && <AudioGraphPreview key={`${versionLabel}:${refreshVersion}`} document={graph} nodeTypes={typesQuery.data} />}
-      </section>
-  </div></div>;
+  return (
+    <div className="workflow-overview-body">
+      <div className="workflow-overview-content">
+        {draft.description && <p>{draft.description}</p>}
+        <dl className="workflow-overview-facts">
+          <div>
+            <dt>Slug</dt>
+            <dd>
+              <code>{draft.slug}</code>
+              <Button variant="ghost" type="button" aria-label="复制 Slug" onClick={() => void copySlug(draft.slug)}>
+                复制
+              </Button>
+              <span aria-live="polite">{copyFeedback?.slug === draft.slug ? copyFeedback.label : ""}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>发布状态</dt>
+            <dd>
+              <span className={`status-chip ${activeRevision === null ? "status-unpublished" : "status-published_healthy"}`}>
+                {activeRevision === null ? "未发布" : "已发布"}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>草稿修订</dt>
+            <dd>r{draft.revision}</dd>
+          </div>
+          <div>
+            <dt>活动版本</dt>
+            <dd>{activeRevision === null ? "—" : `v${activeQuery.data?.revision ?? activeRevision}`}</dd>
+          </div>
+        </dl>
+        <section className="workflow-overview-preview" aria-labelledby="workflow-overview-preview-title">
+          <header>
+            <h2 id="workflow-overview-preview-title">流程预览</h2>
+            <span>{versionLabel}</span>
+          </header>
+          {previewError ? (
+            <div className="alert alert-error" role="alert">
+              {errorMessage(previewError, "流程预览读取失败。")}
+              <Button variant="ghost" type="button" onClick={retryPreview}>
+                重试
+              </Button>
+            </div>
+          ) : !graph || (graph.nodes.length > 0 && !typesQuery.data) ? (
+            <Loading label="正在加载流程预览…" />
+          ) : graph.nodes.length === 0 ? (
+            <div className="empty-state">此版本暂无处理节点。</div>
+          ) : (
+            typesQuery.data && (
+              <AudioGraphPreview key={`${versionLabel}:${refreshVersion}`} document={graph} nodeTypes={typesQuery.data} />
+            )
+          )}
+        </section>
+      </div>
+    </div>
+  );
 }
